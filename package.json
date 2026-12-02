@@ -3,6 +3,9 @@
   "mcpName": "io.github.AlexAlves87/otskit-mcp",
   "version": "0.10.1",
   "license": "MIT",
+  "publishConfig": {
+    "provenance": true
+  },
   "description": "OpenTimestamps MCP server — stamp, upgrade, verify via AI agents",
   "repository": {
     "type": "git",
