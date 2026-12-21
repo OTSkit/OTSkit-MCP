@@ -61,7 +61,7 @@ Each command writes the MCP entry into the agent's config file, makes a `.bak` b
 
 | Tool | Description |
 |---|---|
-| `create_timestamp` | Stamp a SHA-256 hash against 4 public OTS calendars |
+| `create_timestamp` | Stamp a SHA-256 hash against the public OpenTimestamps aggregators |
 | `upgrade_timestamp` | Check if a pending stamp has been confirmed in Bitcoin |
 | `verify_timestamp` | Verify a stamp - proves hash existed before a given Bitcoin block |
 | `verify_external_proof` | Verify a whitelisted local file against its external `.ots` proof, without changing the local stamp store |
@@ -93,13 +93,28 @@ Create `~/.ots-mcp/config.json` to override defaults:
   "retry_max_attempts": 20,
   "calendar_timeout_ms": 10000,
   "calendars": [
-    "https://alice.btc.calendar.opentimestamps.org",
-    "https://bob.btc.calendar.opentimestamps.org",
-    "https://finney.calendar.eternitywall.com",
-    "https://btc.calendar.catallaxy.com"
+    "https://a.pool.opentimestamps.org",
+    "https://b.pool.opentimestamps.org",
+    "https://a.pool.eternitywall.com",
+    "https://ots.btc.catallaxy.com"
   ]
 }
 ```
+
+`calendars` is where stamps are sent. It takes two to ten of the four aggregators above or of the four calendars behind them (`alice.btc.calendar.opentimestamps.org`, `bob.btc.calendar.opentimestamps.org`, `finney.calendar.eternitywall.com`, `btc.calendar.catallaxy.com`), so a file written for 0.10 keeps working.
+
+If `config.json` is not valid JSON, has a key the server does not know or a value out of range, no tool runs: each call answers `config_invalid` and names the field. The server never falls back to its defaults, because they would lift the restrictions the file imposes (`preserve_whitelist`, `stamp_enabled`). Correct the file and call again; no restart is needed.
+
+## Verification results
+
+`verify_timestamp` and `verify_external_proof` answer with one of four states:
+
+| `status` | Meaning |
+|---|---|
+| `confirmed` | The proof commits the hash to a Bitcoin block. The block header comes from blockstream.info and its hash must match what mempool.space reports for that height. |
+| `pending` | A calendar has the hash and Bitcoin does not yet. |
+| `invalid` | The proof is unreadable, is for another file, or does not match its block. |
+| `indeterminate` | No verdict. `code` says why: an explorer did not answer or the two disagree (ask again later), or the proof is one the server will not judge, such as a SHA-1 proof (asking again does not help). Until 0.10 this was `network_error`. |
 
 ## Development
 
@@ -115,4 +130,4 @@ npm test         # run tests
 - [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk) - MCP SDK
 - `node-sqlite3-wasm` - local database (pure WASM, no native compilation)
 
-Requires Node.js >= 20.
+Requires Node.js >= 22.12.

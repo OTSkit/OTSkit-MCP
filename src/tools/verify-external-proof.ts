@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
-import { OpenTimestampsClient } from '@otskit/client'
 import type { VerificationResult } from '@otskit/client'
+import { makeClient } from '../ots-client.js'
 import { hashFileStreaming, validateFilePath } from '../utils.js'
 import type { Config } from '../types.js'
 
@@ -12,9 +12,10 @@ const MAX_EXTERNAL_PROOF_BYTES = 1 * 1024 * 1024
 type VerifyExternalProofResult =
   | { status: 'confirmed'; hash: string; bitcoin_block: number; bitcoin_time: string }
   | { status: 'pending'; hash: string; calendars: string[] }
-  | { status: 'invalid'; hash: string; reason: string }
-  | { status: 'network_error'; hash: string; details: string }
-  | { error: 'invalid_path' | 'path_not_allowed' | 'not_a_regular_file' | 'file_too_large'; details: string }
+  | { status: 'invalid'; hash: string; code: string; reason: string }
+  // No verdict. `code` says why, and so whether asking again can help.
+  | { status: 'indeterminate'; hash: string; code: string; reason: string }
+  | { error: 'invalid_path' | 'path_not_allowed' | 'not_a_regular_file' | 'file_too_large' | 'verify_failed'; details: string }
 
 /**
  * Verifies a caller-provided proof without consulting or changing OTSkit's
@@ -46,20 +47,13 @@ export async function verifyExternalProof(
   }
 
   const proofBytes = readFileSync(proof.path)
-  const client = new OpenTimestampsClient({
-    calendars: config.calendars,
-    resilience: {
-      totalTimeoutMs: config.calendar_timeout_ms,
-      connectTimeoutMs: Math.min(config.calendar_timeout_ms, 5000),
-      retries: { enabled: true, maxAttempts: config.retry_max_attempts, backoff: { strategy: 'exponential', initialDelayMs: 500, jitter: 'full' } },
-    },
-  })
+  const client = makeClient(config)
 
   let result: VerificationResult
   try {
     result = await client.verify(proofBytes, hash)
   } catch (e) {
-    return { status: 'network_error', hash, details: String(e) }
+    return { error: 'verify_failed', details: String(e) }
   }
 
   switch (result.status) {
@@ -68,13 +62,8 @@ export async function verifyExternalProof(
     case 'pending':
       return { status: 'pending', hash, calendars: config.calendars }
     case 'invalid':
-      return { status: 'invalid', hash, reason: result.reason }
-    case 'network_error':
-      return { status: 'network_error', hash, details: result.reason }
-    /* c8 ignore next 4 */
-    default: {
-      const _exhaustive: never = result
-      return _exhaustive
-    }
+      return { status: 'invalid', hash, code: result.code, reason: result.reason }
+    case 'indeterminate':
+      return { status: 'indeterminate', hash, code: result.code, reason: result.reason }
   }
 }

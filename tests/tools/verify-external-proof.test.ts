@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { verifyExternalProof } from '../../src/tools/verify-external-proof.js'
 import type { Config } from '../../src/types.js'
+import type { VerificationResult } from '@otskit/client'
 
-const mockVerify = vi.fn()
+// Typed with the client's own result type: a change of shape there fails `pnpm typecheck` here.
+const mockVerify = vi.fn<(proof: Uint8Array, hash?: string) => Promise<VerificationResult>>()
 vi.mock('@otskit/client', () => ({
   OpenTimestampsClient: vi.fn().mockImplementation(function() {
     return { verify: mockVerify }
@@ -29,7 +31,7 @@ const config = (): Config => ({
   stamp_enabled: true, preserve_enabled: true, preserve_whitelist: [realpathSync(dir)],
   preserve_max_bytes: 1024, preserve_max_files: 10_000,
   scheduler_interval_minutes: 30, calendar_timeout_ms: 10_000,
-  retry_max_attempts: 20, log_file: '/tmp/test.log', calendars: ['https://alice.btc.calendar.opentimestamps.org'],
+  retry_max_attempts: 20, log_file: '/tmp/test.log', calendars: ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org'],
 })
 
 beforeEach(() => {
@@ -47,7 +49,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }))
 describe('verifyExternalProof', () => {
   it('keeps a checked-in external proof fixture with its documented hash', async () => {
     const fixtureConfig = { ...config(), preserve_whitelist: [realpathSync(FIXTURE_DIR)], preserve_max_bytes: 4096 }
-    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 965794, blockTime: 1788707582 })
+    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 965794, blockTime: 1788707582, blockHash: '00'.repeat(32) })
     const result = await verifyExternalProof({ file_path: FIXTURE_RECORD, proof_path: FIXTURE_PROOF }, fixtureConfig)
     expect(createHash('sha256').update(readFileSync(FIXTURE_RECORD)).digest('hex')).toBe(FIXTURE_HASH)
     expect(mockVerify).toHaveBeenCalledWith(readFileSync(FIXTURE_PROOF), FIXTURE_HASH)
@@ -55,7 +57,7 @@ describe('verifyExternalProof', () => {
   })
 
   it('hashes the covered file and returns the same observable fields as a stored verification', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 965794, blockTime: 1788707582 })
+    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 965794, blockTime: 1788707582, blockHash: '00'.repeat(32) })
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
     expect(mockVerify).toHaveBeenCalledWith(PROOF, HASH)
     expect(result).toMatchObject({ status: 'confirmed', hash: HASH, bitcoin_block: 965794 })
@@ -67,15 +69,15 @@ describe('verifyExternalProof', () => {
     writeFileSync(recordPath, mutated)
     const mutatedHash = createHash('sha256').update(mutated).digest('hex')
     mockVerify.mockImplementationOnce(async (_proof, hash) => {
-      if (hash !== HASH) return { status: 'invalid', reason: 'File hash does not match proof' }
-      return { status: 'verified', blockHeight: 965794, blockTime: 1788707582 }
+      if (hash !== HASH) return { status: 'invalid' as const, code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'File hash does not match proof' }
+      return { status: 'verified' as const, blockHeight: 965794, blockTime: 1788707582, blockHash: '00'.repeat(32) }
     })
 
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
     expect(mutatedHash).not.toBe(HASH)
     expect(result).toMatchObject({ status: 'invalid', hash: mutatedHash, reason: 'File hash does not match proof' })
     expect(result).not.toHaveProperty('bitcoin_block')
-    expect(result.status).not.toBe('confirmed')
+    expect(result).not.toHaveProperty('status', 'confirmed')
   })
 
   it('rejects the checked-in one-byte mutation without a network request', () => {
@@ -115,32 +117,31 @@ describe('verifyExternalProof', () => {
     expect(mockVerify).not.toHaveBeenCalled()
   })
 
-  it('maps verifier network errors without changing local state', async () => {
+  it('reports a verification that broke as an error, not as a verdict', async () => {
     mockVerify.mockRejectedValueOnce(new Error('explorer unavailable'))
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
-    expect(result).toMatchObject({ status: 'network_error', hash: HASH, details: 'Error: explorer unavailable' })
+    expect(result).toEqual({ error: 'verify_failed', details: 'Error: explorer unavailable' })
   })
 
   // A receipt whose calendars have not yet made it into a block is the ordinary
   // state of a fresh stamp, and it must never be dressed up as a confirmation.
   it('reports a receipt still waiting on a block as pending', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'pending' })
+    mockVerify.mockResolvedValueOnce({ status: 'pending', code: 'OTS_CLIENT_NOT_CONFIRMED_YET', reason: 'Not confirmed yet' })
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
     expect(result).toMatchObject({
       status: 'pending',
       hash: HASH,
-      calendars: ['https://alice.btc.calendar.opentimestamps.org'],
+      calendars: ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org'],
     })
     expect(result).not.toHaveProperty('bitcoin_block')
   })
 
-  // The verifier can report an unreachable explorer instead of throwing, which
-  // is a different path from a rejected promise and must not read as verified.
-  it('passes through a network error reported by the verifier', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'network_error', reason: 'esplora timeout' })
+  // No verdict is a third answer: it carries the file hash like the others, and the code that
+  // says whether asking again can help.
+  it('says indeterminate, with the hash and the code, when there is no verdict', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'indeterminate', code: 'OTS_CLIENT_EXPLORERS_DISAGREE', reason: 'the explorers disagree' })
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
-    expect(result).toMatchObject({ status: 'network_error', hash: HASH, details: 'esplora timeout' })
-    expect(result).not.toHaveProperty('bitcoin_block')
+    expect(result).toEqual({ status: 'indeterminate', hash: HASH, code: 'OTS_CLIENT_EXPLORERS_DISAGREE', reason: 'the explorers disagree' })
   })
 
   it('rejects an oversized covered file before verifying', async () => {

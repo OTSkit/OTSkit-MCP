@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { OpenTimestampsClient } from '@otskit/client'
 import type { VerificationResult } from '@otskit/client'
+import { makeClient } from '../ots-client.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
 import { getStamp, updateStampStatus } from '../db/stamps.js'
@@ -9,10 +9,10 @@ import { logOperation } from '../db/operations-log.js'
 type VerifyTimestampResult =
   | { status: 'confirmed'; hash: string; bitcoin_block: number; bitcoin_time: string }
   | { status: 'pending'; hash: string; calendars: string[] }
-  | { status: 'invalid'; hash: string; reason: string }
-  | { status: 'network_error'; hash: string; details: string }
-  | { status: 'unknown'; hash: string }
-  | { error: 'not_found' | 'storage_error'; details: string }
+  | { status: 'invalid'; hash: string; code: string; reason: string }
+  // No verdict. `code` says why, and so whether asking again can help.
+  | { status: 'indeterminate'; hash: string; code: string; reason: string }
+  | { error: 'not_found' | 'storage_error' | 'verify_failed'; details: string }
 
 export async function verifyTimestamp(
   input: { id: string },
@@ -30,14 +30,7 @@ export async function verifyTimestamp(
     return { error: 'storage_error', details: String(e) }
   }
 
-  const client = new OpenTimestampsClient({
-    calendars: config.calendars,
-    resilience: {
-      totalTimeoutMs: config.calendar_timeout_ms,
-      connectTimeoutMs: Math.min(config.calendar_timeout_ms, 5000),
-      retries: { enabled: true, maxAttempts: config.retry_max_attempts, backoff: { strategy: 'exponential', initialDelayMs: 500, jitter: 'full' } },
-    },
-  })
+  const client = makeClient(config)
 
   // @otskit/client returns a discriminated union (VerificationResult) keyed on
   // `status`. Map each variant onto this tool's own result shape.
@@ -46,7 +39,7 @@ export async function verifyTimestamp(
     result = await client.verify(proofBytes, record.hash)
   } catch (e) {
     logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: String(e) })
-    return { status: 'network_error', hash: record.hash, details: String(e) }
+    return { error: 'verify_failed', details: String(e) }
   }
 
   switch (result.status) {
@@ -59,11 +52,11 @@ export async function verifyTimestamp(
       // a stamp left at 'confirmed' here would outlive the evidence for it.
       updateStampStatus(db, input.id, { status: 'failed', last_error: result.reason })
       logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: result.reason })
-      return { status: 'invalid', hash: record.hash, reason: result.reason }
+      return { status: 'invalid', hash: record.hash, code: result.code, reason: result.reason }
 
-    case 'network_error':
-      logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: result.reason })
-      return { status: 'network_error', hash: record.hash, details: result.reason }
+    case 'indeterminate':
+      logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: `${result.code}: ${result.reason}` })
+      return { status: 'indeterminate', hash: record.hash, code: result.code, reason: result.reason }
 
     case 'verified': {
       const bitcoinTime = new Date(result.blockTime * 1000).toISOString()
@@ -81,13 +74,6 @@ export async function verifyTimestamp(
         bitcoin_block: result.blockHeight,
         bitcoin_time: bitcoinTime,
       }
-    }
-
-    /* c8 ignore next 4 */
-    default: {
-      // Exhaustiveness guard: a new VerificationResult variant must be handled here.
-      const _exhaustive: never = result
-      return { status: 'unknown', hash: record.hash }
     }
   }
 }

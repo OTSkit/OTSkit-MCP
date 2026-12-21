@@ -79,7 +79,7 @@ describe('inspect_timestamp', () => {
           { kind: 'bitcoin', height: 851000 },
         ],
       },
-    })
+    } as unknown as ReturnType<typeof DetachedTimestampFile.deserialize>)
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/btc.ots'
     writeFileSync(proofPath, Buffer.from([1, 2, 3]))

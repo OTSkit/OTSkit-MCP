@@ -5,12 +5,20 @@ import { z } from 'zod'
 import { DEFAULT_CALENDARS } from '@otskit/client'
 import type { Config } from './types.js'
 
-// Trusted calendar hosts derived from the canonical URL list in @otskit/core
-// (single source of truth). A user-supplied calendar is accepted only if its
-// hostname matches one of the default servers.
-const TRUSTED_CALENDAR_HOSTS = new Set(
-  DEFAULT_CALENDARS.map((u) => new URL(u).hostname),
-)
+// Where a stamp may be sent: the public aggregators the client uses by default, plus the four
+// calendars behind them, which 0.10 listed in its README and which still accept submissions.
+const TRUSTED_CALENDAR_HOSTS = new Set([
+  ...DEFAULT_CALENDARS.map((u) => new URL(u).hostname),
+  'alice.btc.calendar.opentimestamps.org',
+  'bob.btc.calendar.opentimestamps.org',
+  'finney.calendar.eternitywall.com',
+  'btc.calendar.catallaxy.com',
+])
+
+/** The saved config.json cannot be used as written. Nothing runs until it is corrected. */
+export class ConfigError extends Error {
+  override readonly name = 'ConfigError'
+}
 
 const httpsAllowlisted = (hosts: Set<string>) =>
   z.string().refine(v => {
@@ -32,7 +40,7 @@ const ConfigSchema = z.strictObject({
   calendar_timeout_ms: z.number().int().min(1000).max(60_000),
   retry_max_attempts: z.number().int().min(1).max(100),
   log_file: z.string(),
-  calendars: z.array(httpsAllowlisted(TRUSTED_CALENDAR_HOSTS)).min(1).max(10),
+  calendars: z.array(httpsAllowlisted(TRUSTED_CALENDAR_HOSTS)).min(2).max(10),
 }).partial()
 
 export function getDataDir(): string {
@@ -57,17 +65,19 @@ export function loadConfig(): Config {
   mkdirSync(dir, { recursive: true })
   const configPath = join(dir, 'config.json')
   if (!existsSync(configPath)) return { ...DEFAULTS }
+  // A config that cannot be read is never replaced by the defaults: they would lift the
+  // restrictions (preserve_whitelist, stamp_enabled) the file was written to impose.
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(configPath, 'utf8'))
   } catch (e) {
-    process.stderr.write(`[ots-mcp] config parse error, using defaults: ${e}\n`)
-    return { ...DEFAULTS }
+    throw new ConfigError(`${configPath} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`)
   }
   const parsed = ConfigSchema.safeParse(raw)
   if (!parsed.success) {
-    process.stderr.write(`[ots-mcp] config validation failed, using defaults: ${parsed.error.issues[0]?.message}\n`)
-    return { ...DEFAULTS }
+    const issue = parsed.error.issues[0]
+    const field = issue?.path.join('.') || 'config.json'
+    throw new ConfigError(`${configPath}: ${field}: ${issue?.message}`)
   }
   return { ...DEFAULTS, ...parsed.data }
 }

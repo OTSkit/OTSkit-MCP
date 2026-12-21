@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { OpenTimestampsClient, UpgradeError } from '@otskit/client'
+import { UpgradeError } from '@otskit/client'
+import type { OpenTimestampsClient } from '@otskit/client'
+import { makeClient } from '../ots-client.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
 import { getStamp, updateStampStatus } from '../db/stamps.js'
@@ -8,12 +10,21 @@ import { writeAtomic } from '../utils.js'
 
 type UpgradeTimestampConfirmed = { id: string; status: 'confirmed'; bitcoin_block: number; bitcoin_time: string }
 type UpgradeTimestampPending   = { id: string; status: 'pending'; attempt_count: number; last_attempt_at: string; next_retry_at: string }
-type UpgradeTimestampErr       = { error: 'not_found' | 'calendar_error' | 'storage_error' | 'invalid_proof'; details: string }
+type UpgradeTimestampErr       = { error: 'not_found' | 'calendar_error' | 'storage_error' | 'invalid_proof' | 'cannot_complete'; details: string }
 
 type ChainCheck =
   | { outcome: 'verified'; block: number; time: string }
   | { outcome: 'unconfirmed' }
   | { outcome: 'invalid'; reason: string }
+  | { outcome: 'never'; reason: string }
+
+// Verdicts that the same proof will get every time: asking again cannot change them.
+const NEVER = new Set([
+  'OTS_CLIENT_WEAK_HASH',
+  'OTS_CLIENT_NO_BITCOIN_ATTESTATION',
+  'OTS_CLIENT_PROOF_TOO_LARGE',
+  'OTS_CLIENT_TOO_MANY_ATTESTATIONS',
+])
 
 /**
  * A Bitcoin attestation inside the .ots bytes proves nothing on its own: those bytes come from a
@@ -22,14 +33,14 @@ type ChainCheck =
  */
 async function checkAgainstChain(
   client: OpenTimestampsClient,
-  proof: Buffer,
+  proof: Uint8Array,
   hash: string
 ): Promise<ChainCheck> {
   let result
   try {
     result = await client.verify(proof, hash)
   } catch {
-    // Transport failure — says nothing about the proof, so retry later.
+    // The check itself broke — says nothing about the proof, so retry later.
     return { outcome: 'unconfirmed' }
   }
   if (result.status === 'verified') {
@@ -40,6 +51,9 @@ async function checkAgainstChain(
     }
   }
   if (result.status === 'invalid') return { outcome: 'invalid', reason: result.reason }
+  if (result.status === 'indeterminate' && NEVER.has(result.code)) {
+    return { outcome: 'never', reason: `${result.code}: ${result.reason}` }
+  }
   return { outcome: 'unconfirmed' }
 }
 
@@ -59,35 +73,41 @@ export async function upgradeTimestamp(
   if (!record.proof_path) return { error: 'storage_error', details: 'No proof_path on record' }
 
   const proofBefore = readFileSync(record.proof_path)
-  const client = new OpenTimestampsClient({
-    calendars: config.calendars,
-    resilience: {
-      totalTimeoutMs: config.calendar_timeout_ms,
-      connectTimeoutMs: Math.min(config.calendar_timeout_ms, 5000),
-      retries: { enabled: true, maxAttempts: config.retry_max_attempts, backoff: { strategy: 'exponential', initialDelayMs: 500, jitter: 'full' } },
-    },
-  })
+  const client = makeClient(config)
 
   const now = new Date().toISOString()
   const newAttemptCount = record.attempt_count + 1
   const next = nextRetryAt(newAttemptCount)
 
-  let upgraded: Buffer | null = null
+  let proof: Uint8Array = proofBefore
+  let calendarsFailed: string | undefined
   try {
-    upgraded = await client.upgrade(proofBefore)
+    const round = await client.upgrade(proofBefore)
+    if (round.changed) {
+      writeAtomic(record.proof_path, round.proof)
+      proof = round.proof
+    }
   } catch (e) {
     if (!(e instanceof UpgradeError)) {
       updateStampStatus(db, input.id, { last_attempt_at: now, attempt_count: newAttemptCount, last_error: String(e), next_retry_at: next })
       logOperation(db, { stamp_id: input.id, action: 'upgrade', result: 'failed', error_msg: String(e) })
       return { error: 'calendar_error', details: String(e) }
     }
-    // No calendar had news. The stored proof is still checked against the chain below: it may
+    calendarsFailed = `${e.code}: ${e.message}`
+    if (e.code === 'OTS_CLIENT_NO_CALENDAR_TO_ASK') return giveUp(calendarsFailed)
+    // The calendars failed. The stored proof is still checked against the chain below: it may
     // already be complete from an earlier run.
   }
 
-  if (upgraded !== null) writeAtomic(record.proof_path, upgraded)
+  const chain = await checkAgainstChain(client, proof, record.hash)
 
-  const chain = await checkAgainstChain(client, upgraded ?? proofBefore, record.hash)
+  function giveUp(reason: string): UpgradeTimestampErr {
+    updateStampStatus(db, input.id, { status: 'failed', last_error: reason, last_attempt_at: now, attempt_count: newAttemptCount })
+    logOperation(db, { stamp_id: input.id, action: 'upgrade', result: 'failed', error_msg: reason })
+    return { error: 'cannot_complete', details: reason }
+  }
+
+  if (chain.outcome === 'never') return giveUp(chain.reason)
 
   if (chain.outcome === 'verified') {
     updateStampStatus(db, input.id, {
@@ -106,7 +126,10 @@ export async function upgradeTimestamp(
     return { error: 'invalid_proof', details: chain.reason }
   }
 
-  updateStampStatus(db, input.id, { last_attempt_at: now, attempt_count: newAttemptCount, next_retry_at: next })
-  logOperation(db, { stamp_id: input.id, action: 'upgrade', result: 'pending' })
+  updateStampStatus(db, input.id, {
+    last_attempt_at: now, attempt_count: newAttemptCount, next_retry_at: next,
+    ...(calendarsFailed && { last_error: calendarsFailed }),
+  })
+  logOperation(db, { stamp_id: input.id, action: 'upgrade', result: 'pending', ...(calendarsFailed && { error_msg: calendarsFailed }) })
   return { id: input.id, status: 'pending', attempt_count: newAttemptCount, last_attempt_at: now, next_retry_at: next }
 }

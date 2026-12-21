@@ -2,7 +2,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { getDb } from './db/index.js'
-import { loadConfig } from './config.js'
+import { loadConfig, ConfigError } from './config.js'
 import { createTimestamp } from './tools/create-timestamp.js'
 import { upgradeTimestamp } from './tools/upgrade-timestamp.js'
 import { verifyTimestamp } from './tools/verify-timestamp.js'
@@ -36,10 +36,10 @@ export async function runServer(): Promise<void> {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params
-    const config = getConfig()
-    const gate = featureDisabledError(name, config)
-    if (gate) return { content: [{ type: 'text', text: JSON.stringify(gate) }], isError: true }
     try {
+      const config = getConfig()
+      const gate = featureDisabledError(name, config)
+      if (gate) return { content: [{ type: 'text', text: JSON.stringify(gate) }], isError: true }
       let result: unknown
       switch (name) {
         case 'create_timestamp':  result = await createTimestamp(parse(HashInput, args), getDb(), config); break
@@ -57,6 +57,9 @@ export async function runServer(): Promise<void> {
       const isError = Boolean(result && typeof result === 'object' && 'error' in result)
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError }
     } catch (e) {
+      if (e instanceof ConfigError) {
+        return { content: [{ type: 'text', text: JSON.stringify({ error: 'config_invalid', details: e.message }) }], isError: true }
+      }
       const details = String(e)
       const code = details.includes('invalid_params') ? 'invalid_params' : 'internal_error'
       return { content: [{ type: 'text', text: JSON.stringify({ error: code, details }) }], isError: true }

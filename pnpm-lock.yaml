@@ -9,6 +9,7 @@ overrides:
   undici@^6.0.0: 6.29.0
   undici@^7.0.0: 7.30.0
   postcss: 8.5.30
+  '@otskit/core': file:otskit-core-0.2.0.tgz
 
 importers:
 
@@ -18,8 +19,8 @@ importers:
         specifier: ^1.32.1
         version: 1.32.2(zod@4.6.7)
       '@otskit/client':
-        specifier: ^0.7.2
-        version: 0.7.2
+        specifier: file:otskit-client-0.7.2.tgz
+        version: file:otskit-client-0.7.2.tgz
       node-sqlite3-wasm:
         specifier: 0.8.61
         version: 0.8.61
@@ -359,13 +360,15 @@ packages:
   '@octokit/types@18.0.0':
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
 
-  '@otskit/client@0.7.2':
-    resolution: {integrity: sha512-BvZI8OeeQ+KehHjtiugv5Jx+kLEGMqgDRobfNmRFxnzV0xJFIe5DDVd6NOCX+EmA2V5/CFC6UdXW7jmjkhLVcg==}
-    engines: {node: '>=20.0.0'}
+  '@otskit/client@file:otskit-client-0.7.2.tgz':
+    resolution: {integrity: sha512-5eRDDl8cYG8Y11U+qoPIefrLJf5r6vkb1LSBviQyUD0zufTXEzmO/EoygVNr85Bw3VQXy7xnyj7ZuqgGaxsXPA==, tarball: file:otskit-client-0.7.2.tgz}
+    version: 0.7.2
+    engines: {node: '>=22.12.0'}
 
-  '@otskit/core@0.2.0':
-    resolution: {integrity: sha512-2VQ6XYdwpsKPOTn29Qr7Bo6nIbnqYDWc1EG78yHIEddJKJCFk+rRCo2eg12nBsBtyiI3IT+VmS5dLN/xU6zIiA==}
-    engines: {node: '>=20.0.0'}
+  '@otskit/core@file:otskit-core-0.2.0.tgz':
+    resolution: {integrity: sha512-Zxkg9hd1ObZc11Og8MR5U7ZU7jogaIj18oo4PvXmksWepEG3uo2SUJX3KzFgo2uCnfA5RmU65WpGcsDiYqFjSA==, tarball: file:otskit-core-0.2.0.tgz}
+    version: 0.2.0
+    engines: {node: '>=22.12.0'}
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
@@ -2871,11 +2874,11 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 29.0.1
 
-  '@otskit/client@0.7.2':
+  '@otskit/client@file:otskit-client-0.7.2.tgz':
     dependencies:
-      '@otskit/core': 0.2.0
+      '@otskit/core': file:otskit-core-0.2.0.tgz
 
-  '@otskit/core@0.2.0': {}
+  '@otskit/core@file:otskit-core-0.2.0.tgz': {}
 
   '@oxc-project/types@0.156.0': {}
 

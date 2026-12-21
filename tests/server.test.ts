@@ -33,7 +33,12 @@ const MOCK_CONFIG: Config = {
 
 const mockGetDb = vi.fn(() => db)
 vi.mock('../src/db/index.js', () => ({ getDb: () => mockGetDb(), resetDbForTests: vi.fn() }))
-vi.mock('../src/config.js', () => ({ loadConfig: () => MOCK_CONFIG, getDataDir: () => '/tmp/test' }))
+const mockLoadConfig = vi.fn(() => MOCK_CONFIG)
+vi.mock('../src/config.js', async (original) => ({
+  ...(await original<typeof import('../src/config.js')>()),
+  loadConfig: () => mockLoadConfig(),
+  getDataDir: () => '/tmp/test',
+}))
 vi.mock('../src/feature-gate.js', () => ({ featureDisabledError: vi.fn().mockReturnValue(null) }))
 
 // ── Tool mocks ─────────────────────────────────────────────────────────────────
@@ -58,6 +63,7 @@ vi.mock('../src/tools/stamp-file.js',        () => ({ stampFile:        (...a: a
 vi.mock('../src/tools/watch-window.js',      () => ({ openWatchWindow:  (...a: any[]) => mockWatch(...a)   }))
 
 import { runServer } from '../src/server.js'
+import { ConfigError } from '../src/config.js'
 import { featureDisabledError } from '../src/feature-gate.js'
 import { TOOL_DEFINITIONS } from '../src/tool-definitions.js'
 
@@ -71,6 +77,7 @@ beforeEach(async () => {
   capturedHandlers.length = 0
   vi.clearAllMocks()
   vi.mocked(featureDisabledError).mockReturnValue(null)
+  mockLoadConfig.mockImplementation(() => MOCK_CONFIG)
   await runServer()
   ;[listToolsHandler, callToolHandler] = capturedHandlers
 })
@@ -81,6 +88,24 @@ describe('runServer — ListTools handler', () => {
   it('returns the full TOOL_DEFINITIONS list', async () => {
     const result = await listToolsHandler()
     expect(result.tools).toEqual(TOOL_DEFINITIONS)
+  })
+})
+
+describe('runServer — a config.json that cannot be used', () => {
+  it('runs no tool and says which field is wrong', async () => {
+    mockLoadConfig.mockImplementation(() => { throw new ConfigError('config.json: calendars: too few') })
+    const res = await callToolHandler({ params: { name: 'hash_file', arguments: { path: '/tmp/f.txt' } } })
+    expect(res.isError).toBe(true)
+    expect(JSON.parse(res.content[0].text)).toEqual({ error: 'config_invalid', details: 'config.json: calendars: too few' })
+    expect(mockHash).not.toHaveBeenCalled()
+  })
+
+  it('works again once the file is corrected, without a restart', async () => {
+    mockLoadConfig.mockImplementationOnce(() => { throw new ConfigError('broken') })
+    await callToolHandler({ params: { name: 'hash_file', arguments: { path: '/tmp/f.txt' } } })
+    mockHash.mockResolvedValue({ hash: HASH })
+    const res = await callToolHandler({ params: { name: 'hash_file', arguments: { path: '/tmp/f.txt' } } })
+    expect(res.isError).toBe(false)
   })
 })
 
