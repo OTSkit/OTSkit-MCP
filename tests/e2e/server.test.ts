@@ -19,6 +19,7 @@ class McpClient {
   private buf = ''
   private pending = new Map<number, (r: unknown) => void>()
   private nextId = 1
+  readonly noise: string[] = []
 
   constructor(private proc: ChildProcess) {
     proc.stdout!.on('data', (chunk: Buffer) => {
@@ -33,7 +34,10 @@ class McpClient {
             this.pending.get(msg.id)!(msg)
             this.pending.delete(msg.id)
           }
-        } catch { /* ignore framing noise */ }
+        } catch {
+          // stdout belongs to the protocol: anything else there breaks a real client.
+          this.noise.push(line)
+        }
       }
     })
   }
@@ -96,6 +100,10 @@ afterAll(() => {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('MCP server — E2E', () => {
+
+  afterAll(() => {
+    expect(client.noise).toEqual([])
+  })
 
   it('tools/list devuelve las 9 herramientas esperadas', async () => {
     const res = await client.request('tools/list', {})
