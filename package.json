@@ -10,6 +10,7 @@
   },
   "homepage": "https://github.com/OTSkit/OTSkit-MCP#readme",
   "type": "module",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
     "node": ">=22.12.0"
   },
