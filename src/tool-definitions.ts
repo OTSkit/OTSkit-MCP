@@ -1,7 +1,7 @@
 export const TOOL_DEFINITIONS = [
   {
     name: 'create_timestamp',
-    description: 'Creates a verifiable Bitcoin timestamp for a SHA-256 hash using the OpenTimestamps protocol. Submits the hash to the public OpenTimestamps aggregators (four by default; at least two must answer) and stores a pending proof locally. Returns a stamp ID to track confirmation status. Confirmation typically takes ~60 minutes but can take several hours during network congestion.',
+    description: 'Creates a verifiable Bitcoin timestamp for a SHA-256 hash using the OpenTimestamps protocol. Submits the hash to the public OpenTimestamps aggregators (four by default; at least two must answer) and stores a pending proof locally. Returns a stamp ID to track confirmation status. calendars lists the known calendars the stored proof is waiting for, which are the ones behind the aggregators, and other_calendars counts any other it names. Confirmation typically takes ~60 minutes but can take several hours during network congestion.',
     inputSchema: {
       type: 'object' as const,
       properties: { hash: { type: 'string', description: 'SHA-256 hex digest (64 chars)' } },
@@ -31,7 +31,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'verify_timestamp',
-    description: 'Verifies a timestamp proof against the Bitcoin blockchain: the block is read from blockstream.info and its hash must be the one mempool.space reports for that height. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
+    description: 'Verifies a timestamp proof against the Bitcoin blockchain: the block is read from blockstream.info and its hash must be the one mempool.space reports for that height. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
@@ -46,7 +46,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'verify_external_proof',
-    description: 'Verifies an external OpenTimestamps .ots file against its covered local file. Both paths must pass the configured directory whitelist; the covered file uses the preservation size cap and the receipt has a separate 1 MiB cap. It does not read or modify the local stamp store. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. A confirmed result proves the file hash existed before the reported Bitcoin block; it does NOT prove authorship, content truth, legal validity, or preservation of linked assets.',
+    description: 'Verifies an external OpenTimestamps .ots file against its covered local file. Both paths must pass the configured directory whitelist; the covered file uses the preservation size cap and the receipt has a separate 1 MiB cap. It does not read or modify the local stamp store. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. A confirmed result proves the file hash existed before the reported Bitcoin block; it does NOT prove authorship, content truth, legal validity, or preservation of linked assets.',
     inputSchema: {
       type: 'object' as const,
       properties: {

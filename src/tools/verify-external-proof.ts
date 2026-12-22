@@ -1,12 +1,13 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { VerificationResult } from '@otskit/client'
 import { makeClient } from '../ots-client.js'
+import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import { hashFileStreaming, validateFilePath, MAX_PROOF_BYTES } from '../utils.js'
 import type { Config } from '../types.js'
 
 type VerifyExternalProofResult =
   | { status: 'confirmed'; hash: string; bitcoin_block: number; bitcoin_time: string }
-  | { status: 'pending'; hash: string; calendars: string[] }
+  | ({ status: 'pending'; hash: string } & ProofCalendars)
   | { status: 'invalid'; hash: string; code: string; reason: string }
   // No verdict. `code` says why, and so whether asking again can help.
   | { status: 'indeterminate'; hash: string; code: string; reason: string }
@@ -55,7 +56,7 @@ export async function verifyExternalProof(
     case 'verified':
       return { status: 'confirmed', hash, bitcoin_block: result.blockHeight, bitcoin_time: new Date(result.blockTime * 1000).toISOString() }
     case 'pending':
-      return { status: 'pending', hash, calendars: config.calendars }
+      return { status: 'pending', hash, ...proofCalendars(proofBytes) }
     case 'invalid':
       return { status: 'invalid', hash, code: result.code, reason: result.reason }
     case 'indeterminate':

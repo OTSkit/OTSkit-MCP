@@ -7,12 +7,14 @@ import { insertStamp, getStamp, updateStampStatus } from '../../src/db/stamps.js
 import { verifyTimestamp } from '../../src/tools/verify-timestamp.js'
 import type { Config } from '../../src/types.js'
 import type { VerificationResult } from '@otskit/client'
+import { proofOf, pending } from '../helpers/proof.js'
 
 // Typed with the client's own result type: a change of shape there fails `pnpm typecheck` here.
 const mockVerify = vi.fn<(proof: Uint8Array, hash?: string) => Promise<VerificationResult>>()
   .mockResolvedValue({ status: 'pending', code: 'OTS_CLIENT_NOT_CONFIRMED_YET', reason: 'Not confirmed yet' })
 
-vi.mock('@otskit/client', () => ({
+vi.mock('@otskit/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@otskit/client')>()),
   OpenTimestampsClient: vi.fn().mockImplementation(function() {
     return {
       verify: mockVerify,
@@ -46,12 +48,13 @@ describe('verify', () => {
 
   it('returns pending when no bitcoin attestation', async () => {
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/v.ots'
-    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    // Stamped by 0.10, which sent to the calendars themselves; today's config names aggregators.
+    writeFileSync(proofPath, proofOf([pending('https://alice.btc.calendar.opentimestamps.org'), pending('https://bob.btc.calendar.opentimestamps.org')]))
     insertStamp(db, { id: 'v-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
-    const result = await verifyTimestamp({ id: 'v-id' }, db, MOCK_CONFIG)
-    expect(result).toHaveProperty('status', 'pending')
-    expect(result).toHaveProperty('hash', 'a'.repeat(64))
+    const config = { ...MOCK_CONFIG, calendars: ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org'] }
+    const result = await verifyTimestamp({ id: 'v-id' }, db, config)
+    expect(result).toEqual({ status: 'pending', hash: 'a'.repeat(64), calendars: ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org'], other_calendars: 0 })
   })
 
   it('updates DB to confirmed when bitcoin verification succeeds', async () => {

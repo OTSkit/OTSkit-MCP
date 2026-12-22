@@ -114,9 +114,11 @@ If `config.json` is not valid JSON, has a key the server does not know or a valu
 | `status` | Meaning |
 |---|---|
 | `confirmed` | The proof commits the hash to a Bitcoin block. The block header comes from blockstream.info and its hash must match what mempool.space reports for that height. |
-| `pending` | A calendar has the hash and Bitcoin does not yet. |
+| `pending` | The proof names a calendar that has still to confirm it, and holds no Bitcoin attestation yet. |
 | `invalid` | The proof is unreadable, is for another file, or does not match its block. |
 | `indeterminate` | No verdict. `code` says why: an explorer did not answer or the two disagree (ask again later), or the proof is one the server will not judge, such as a SHA-1 proof (asking again does not help). Until 0.10 this was `network_error`. |
+
+A `pending` answer, like the one to a new stamp, says which calendars the proof names. `calendars` lists those among the eight above; `other_calendars` counts any other. Their addresses are left out because whoever made the proof wrote them, and a model reads the answer. A stamp sent to an aggregator names the calendar behind it: `a.pool.opentimestamps.org` gives `alice.btc.calendar.opentimestamps.org`. Until 0.10 `calendars` was the configured list, whatever the proof said.
 
 ## Security
 

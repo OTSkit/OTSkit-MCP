@@ -59,7 +59,7 @@ describe('runCli — stamp', () => {
   })
 
   it('calls createTimestamp and prints JSON on success', async () => {
-    vi.mocked(createTimestamp).mockResolvedValue({ status: 'pending', id: 'x', hash: HASH, calendars: [], created_at: '' })
+    vi.mocked(createTimestamp).mockResolvedValue({ status: 'pending', id: 'x', hash: HASH, calendars: [], other_calendars: 0, created_at: '' })
     await runCli('stamp', [HASH])
     expect(createTimestamp).toHaveBeenCalledWith({ hash: HASH }, {}, expect.any(Object))
     expect(stdoutChunks.join('')).toContain('"status"')
@@ -91,7 +91,7 @@ describe('runCli — verify', () => {
   })
 
   it('calls verifyTimestamp and prints JSON result', async () => {
-    vi.mocked(verifyTimestamp).mockResolvedValue({ status: 'pending', hash: HASH, calendars: [] })
+    vi.mocked(verifyTimestamp).mockResolvedValue({ status: 'pending', hash: HASH, calendars: [], other_calendars: 0 })
     await runCli('verify', ['v1'])
     expect(verifyTimestamp).toHaveBeenCalledWith({ id: 'v1' }, {}, expect.any(Object))
     expect(stdoutChunks.join('')).toContain('"status"')

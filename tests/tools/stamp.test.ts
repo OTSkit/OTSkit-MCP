@@ -5,19 +5,15 @@ import { mkdirSync } from 'fs'
 import { initDb } from '../../src/db/schema.js'
 import { createTimestamp } from '../../src/tools/create-timestamp.js'
 import type { Config } from '../../src/types.js'
+import { proofOf, pending } from '../helpers/proof.js'
 
-vi.mock('@otskit/client', () => ({
+vi.mock('@otskit/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@otskit/client')>()),
   OpenTimestampsClient: vi.fn().mockImplementation(function() {
     return {
-      stamp: vi.fn().mockResolvedValue(Buffer.from([1, 2, 3])),
+      stamp: vi.fn(async () => proofOf([pending('https://alice.btc.calendar.opentimestamps.org'), pending('https://bob.btc.calendar.opentimestamps.org')])),
     }
   }),
-  DEFAULT_CALENDARS: [
-    'https://alice.btc.calendar.opentimestamps.org',
-    'https://bob.btc.calendar.opentimestamps.org',
-    'https://finney.calendar.eternitywall.com',
-    'https://btc.calendar.catallaxy.com',
-  ],
 }))
 
 // Wrap writeAtomic so individual tests can override it via mockImplementationOnce.
@@ -70,6 +66,22 @@ describe('stamp', () => {
       expect(result.hash).toBe('a'.repeat(64))
       expect(result.id).toBeTruthy()
     }
+  })
+
+  it('names the calendars of the proof it stored, not the ones it was configured to send to', async () => {
+    const calendars = ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org', 'https://ots.btc.catallaxy.com']
+    const result = await createTimestamp({ hash: 'a'.repeat(64) }, db, { ...MOCK_CONFIG, calendars })
+    expect(result).toMatchObject({ calendars: ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org'], other_calendars: 0 })
+  })
+
+  it('stores nothing when the proof it got back cannot be read', async () => {
+    const { OpenTimestampsClient } = await import('@otskit/client')
+    vi.mocked(OpenTimestampsClient).mockImplementationOnce(function() {
+      return { stamp: vi.fn(async () => Buffer.from([1, 2, 3])) } as any
+    })
+    await expect(createTimestamp({ hash: 'e'.repeat(64) }, db, MOCK_CONFIG)).rejects.toThrow()
+    expect(writeAtomic).not.toHaveBeenCalled()
+    expect(db.all('SELECT * FROM stamps', [])).toHaveLength(0)
   })
 
   it('writes the stamp and its operation log atomically', async () => {

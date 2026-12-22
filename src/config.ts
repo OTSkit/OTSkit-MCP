@@ -7,7 +7,7 @@ import type { Config } from './types.js'
 
 // Where a stamp may be sent: the public aggregators the client uses by default, plus the four
 // calendars behind them, which 0.10 listed in its README and which still accept submissions.
-const TRUSTED_CALENDAR_HOSTS = new Set([
+export const TRUSTED_CALENDAR_HOSTS = new Set([
   ...DEFAULT_CALENDARS.map((u) => new URL(u).hostname),
   'alice.btc.calendar.opentimestamps.org',
   'bob.btc.calendar.opentimestamps.org',

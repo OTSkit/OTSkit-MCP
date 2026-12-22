@@ -1,6 +1,7 @@
 import type { VerificationResult } from '@otskit/client'
 import { storedProof } from '../utils.js'
 import { makeClient } from '../ots-client.js'
+import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
 import { getStamp, updateStampStatus } from '../db/stamps.js'
@@ -8,7 +9,7 @@ import { logOperation } from '../db/operations-log.js'
 
 type VerifyTimestampResult =
   | { status: 'confirmed'; hash: string; bitcoin_block: number; bitcoin_time: string }
-  | { status: 'pending'; hash: string; calendars: string[] }
+  | ({ status: 'pending'; hash: string } & ProofCalendars)
   | { status: 'invalid'; hash: string; code: string; reason: string }
   // No verdict. `code` says why, and so whether asking again can help.
   | { status: 'indeterminate'; hash: string; code: string; reason: string }
@@ -41,7 +42,7 @@ export async function verifyTimestamp(
   switch (result.status) {
     case 'pending':
       logOperation(db, { stamp_id: input.id, action: 'verify', result: 'pending' })
-      return { status: 'pending', hash: record.hash, calendars: config.calendars }
+      return { status: 'pending', hash: record.hash, ...proofCalendars(proofBytes) }
 
     case 'invalid':
       // The chain contradicts the stored proof, so the record must stop claiming otherwise —
