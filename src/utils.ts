@@ -101,6 +101,16 @@ type ProofReadError = { error: 'proof_missing' | 'storage_error' | 'file_too_lar
  * Reads a stored proof through one descriptor, so the size that was checked is the size
  * that is read. The path is never part of the answer: it is the server's, not the agent's.
  */
+/**
+ * A stored proof for the tools that hand it to the client: the bytes, or the error to answer
+ * with. A file that is gone is the storage's failure there, as it was before the limit.
+ */
+export function storedProof(path: string): Buffer | { error: 'storage_error' | 'file_too_large'; details: string } {
+  const read = readProofFile(path)
+  if (Buffer.isBuffer(read)) return read
+  return { error: read.error === 'file_too_large' ? read.error : 'storage_error', details: read.details }
+}
+
 export function readProofFile(path: string): Buffer | ProofReadError {
   let fd: number
   try {

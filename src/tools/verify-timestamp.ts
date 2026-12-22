@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
 import type { VerificationResult } from '@otskit/client'
+import { storedProof } from '../utils.js'
 import { makeClient } from '../ots-client.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
@@ -12,7 +12,7 @@ type VerifyTimestampResult =
   | { status: 'invalid'; hash: string; code: string; reason: string }
   // No verdict. `code` says why, and so whether asking again can help.
   | { status: 'indeterminate'; hash: string; code: string; reason: string }
-  | { error: 'not_found' | 'storage_error' | 'verify_failed'; details: string }
+  | { error: 'not_found' | 'storage_error' | 'file_too_large' | 'verify_failed'; details: string }
 
 export async function verifyTimestamp(
   input: { id: string },
@@ -23,12 +23,8 @@ export async function verifyTimestamp(
   if (!record) return { error: 'not_found', details: `No stamp with id ${input.id}` }
   if (!record.proof_path) return { error: 'storage_error', details: 'No proof_path on record' }
 
-  let proofBytes: Buffer
-  try {
-    proofBytes = readFileSync(record.proof_path)
-  } catch (e) {
-    return { error: 'storage_error', details: String(e) }
-  }
+  const proofBytes = storedProof(record.proof_path)
+  if (!Buffer.isBuffer(proofBytes)) return proofBytes
 
   const client = makeClient(config)
 

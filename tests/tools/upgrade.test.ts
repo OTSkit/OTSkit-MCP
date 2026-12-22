@@ -109,6 +109,26 @@ describe('upgrade', () => {
     expect(getStamp(db, 'orphan')?.status).toBe('failed')
   })
 
+  it('does not read a stored proof of more than 1 MiB, and asks nobody', async () => {
+    const proofPath = stored('huge')
+    writeFileSync(proofPath, Buffer.alloc(1024 * 1024 + 1))
+
+    const result = await upgradeTimestamp({ id: 'huge' }, db, MOCK_CONFIG)
+
+    expect(result).toEqual({ error: 'file_too_large', details: 'proof exceeds 1048576 bytes' })
+    expect(mockUpgrade).not.toHaveBeenCalled()
+    expect(mockVerify).not.toHaveBeenCalled()
+  })
+
+  it('says the storage failed, without the path, when the proof file is gone', async () => {
+    insertStamp(db, { id: 'gone', hash: HASH, proof_path: '/nonexistent/gone.ots' })
+
+    const result = await upgradeTimestamp({ id: 'gone' }, db, MOCK_CONFIG)
+
+    expect(result).toEqual({ error: 'storage_error', details: 'The proof file is no longer on disk' })
+    expect(mockUpgrade).not.toHaveBeenCalled()
+  })
+
   it('returns calendar_error and schedules a retry when upgrade breaks in any other way', async () => {
     stored('err')
     mockUpgrade.mockRejectedValueOnce(new Error('unexpected failure'))
@@ -237,7 +257,7 @@ describe('upgrade', () => {
   })
 
   it.each([
-    'OTS_CLIENT_WEAK_HASH', 'OTS_CLIENT_NO_BITCOIN_ATTESTATION', 'OTS_CLIENT_PROOF_TOO_LARGE', 'OTS_CLIENT_TOO_MANY_ATTESTATIONS',
+    'OTS_CLIENT_WEAK_HASH', 'OTS_CLIENT_NO_BITCOIN_ATTESTATION', 'OTS_CLIENT_PROOF_TOO_LARGE', 'OTS_CLIENT_PROOF_TOO_COSTLY', 'OTS_CLIENT_TOO_MANY_ATTESTATIONS',
   ] as const)('stops retrying when the verdict can never come (%s)', async (code) => {
     stored('stuck')
     mockVerify.mockResolvedValueOnce({ status: 'indeterminate', code, reason: 'never' })

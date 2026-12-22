@@ -169,6 +169,19 @@ describe('verify', () => {
     insertStamp(db, { id: 'del-id', hash: 'a'.repeat(64), proof_path: '/nonexistent/deleted.ots' })
 
     const result = await verifyTimestamp({ id: 'del-id' }, db, MOCK_CONFIG)
-    expect(result).toMatchObject({ error: 'storage_error' })
+    expect(result).toEqual({ error: 'storage_error', details: 'The proof file is no longer on disk' })
+  })
+
+  it('does not read a stored proof of more than 1 MiB, and gives no verdict', async () => {
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/huge.ots'
+    writeFileSync(proofPath, Buffer.alloc(1024 * 1024 + 1))
+    insertStamp(db, { id: 'huge', hash: 'a'.repeat(64), proof_path: proofPath })
+    mockVerify.mockClear()
+
+    const result = await verifyTimestamp({ id: 'huge' }, db, MOCK_CONFIG)
+
+    expect(result).toEqual({ error: 'file_too_large', details: 'proof exceeds 1048576 bytes' })
+    expect(mockVerify).not.toHaveBeenCalled()
+    expect(getStamp(db, 'huge')?.status).toBe('pending')
   })
 })

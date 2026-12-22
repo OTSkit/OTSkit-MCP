@@ -361,12 +361,12 @@ packages:
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
 
   '@otskit/client@file:otskit-client-0.7.2.tgz':
-    resolution: {integrity: sha512-SiCVJHIVYDYUqv76T0uRc4CXUNnR0H87Z61WnUVN00I784yjnea5kcLWlb3oml1zAmdIq6ZiB2+b/F+kujxNDw==, tarball: file:otskit-client-0.7.2.tgz}
+    resolution: {integrity: sha512-lvaco5tcktS57N+5jQuXY/84XxIWnNcoR33vh0uluwF7+geCtFzGin/tpbQQtYU6MeLoGaWak8U2JW9++zhu4g==, tarball: file:otskit-client-0.7.2.tgz}
     version: 0.7.2
     engines: {node: '>=22.12.0'}
 
   '@otskit/core@file:otskit-core-0.2.0.tgz':
-    resolution: {integrity: sha512-Zxkg9hd1ObZc11Og8MR5U7ZU7jogaIj18oo4PvXmksWepEG3uo2SUJX3KzFgo2uCnfA5RmU65WpGcsDiYqFjSA==, tarball: file:otskit-core-0.2.0.tgz}
+    resolution: {integrity: sha512-YEU3gBmAUQ6RpTpcDt0+HzDuNAilbOUNoMfYOxCr6P4B2a4djCR/gLDWOa0WnQhx+wO5SJufysAOCjulPmi/SQ==, tarball: file:otskit-core-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=22.12.0'}
 

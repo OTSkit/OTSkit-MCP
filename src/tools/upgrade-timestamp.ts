@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { UpgradeError } from '@otskit/client'
 import type { OpenTimestampsClient } from '@otskit/client'
 import { makeClient } from '../ots-client.js'
@@ -6,11 +5,11 @@ import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
 import { getStamp, updateStampStatus } from '../db/stamps.js'
 import { logOperation } from '../db/operations-log.js'
-import { writeAtomic } from '../utils.js'
+import { writeAtomic, storedProof } from '../utils.js'
 
 type UpgradeTimestampConfirmed = { id: string; status: 'confirmed'; bitcoin_block: number; bitcoin_time: string }
 type UpgradeTimestampPending   = { id: string; status: 'pending'; attempt_count: number; last_attempt_at: string; next_retry_at: string }
-type UpgradeTimestampErr       = { error: 'not_found' | 'calendar_error' | 'storage_error' | 'invalid_proof' | 'cannot_complete'; details: string }
+type UpgradeTimestampErr       = { error: 'not_found' | 'calendar_error' | 'storage_error' | 'file_too_large' | 'invalid_proof' | 'cannot_complete'; details: string }
 
 type ChainCheck =
   | { outcome: 'verified'; block: number; time: string }
@@ -23,6 +22,7 @@ const NEVER = new Set([
   'OTS_CLIENT_WEAK_HASH',
   'OTS_CLIENT_NO_BITCOIN_ATTESTATION',
   'OTS_CLIENT_PROOF_TOO_LARGE',
+  'OTS_CLIENT_PROOF_TOO_COSTLY',
   'OTS_CLIENT_TOO_MANY_ATTESTATIONS',
 ])
 
@@ -76,7 +76,8 @@ export async function upgradeTimestamp(
   if (!record) return { error: 'not_found', details: `No stamp with id ${input.id}` }
   if (!record.proof_path) return { error: 'storage_error', details: 'No proof_path on record' }
 
-  const proofBefore = readFileSync(record.proof_path)
+  const proofBefore = storedProof(record.proof_path)
+  if (!Buffer.isBuffer(proofBefore)) return proofBefore
   const client = makeClient(config)
 
   const now = new Date().toISOString()
