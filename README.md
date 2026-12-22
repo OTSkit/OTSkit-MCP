@@ -116,6 +116,10 @@ If `config.json` is not valid JSON, has a key the server does not know or a valu
 | `invalid` | The proof is unreadable, is for another file, or does not match its block. |
 | `indeterminate` | No verdict. `code` says why: an explorer did not answer or the two disagree (ask again later), or the proof is one the server will not judge, such as a SHA-1 proof (asking again does not help). Until 0.10 this was `network_error`. |
 
+## Security
+
+To report a vulnerability, see the [security policy](https://github.com/OTSkit/OTSkit-MCP/blob/main/SECURITY.md). Please do not open a public issue for it.
+
 ## Development
 
 ```bash
