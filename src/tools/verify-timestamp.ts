@@ -1,6 +1,7 @@
 import type { VerificationResult } from '@otskit/client'
 import { storedProof } from '../utils.js'
 import { makeClient } from '../ots-client.js'
+import { errorText, textFor } from '../error-text.js'
 import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
@@ -36,7 +37,7 @@ export async function verifyTimestamp(
     result = await client.verify(proofBytes, record.hash)
   } catch (e) {
     logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: String(e) })
-    return { error: 'verify_failed', details: String(e) }
+    return { error: 'verify_failed', details: errorText(e) }
   }
 
   switch (result.status) {
@@ -51,14 +52,14 @@ export async function verifyTimestamp(
       // hold the one that does, and upgrade_timestamp asks for it and decides when to give up.
       updateStampStatus(db, input.id, {
         ...(!(record.status === 'pending' && result.code === 'OTS_CLIENT_ATTESTATION_MISMATCH') && { status: 'failed' as const }),
-        last_error: result.reason,
+        last_error: textFor(result.code),
       })
       logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: result.reason })
-      return { status: 'invalid', hash: record.hash, code: result.code, reason: result.reason }
+      return { status: 'invalid', hash: record.hash, code: result.code, reason: textFor(result.code) }
 
     case 'indeterminate':
       logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: `${result.code}: ${result.reason}` })
-      return { status: 'indeterminate', hash: record.hash, code: result.code, reason: result.reason }
+      return { status: 'indeterminate', hash: record.hash, code: result.code, reason: textFor(result.code) }
 
     case 'verified': {
       const bitcoinTime = new Date(result.blockTime * 1000).toISOString()

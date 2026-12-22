@@ -77,7 +77,7 @@ describe('verifyExternalProof', () => {
 
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
     expect(mutatedHash).not.toBe(HASH)
-    expect(result).toMatchObject({ status: 'invalid', hash: mutatedHash, reason: 'File hash does not match proof' })
+    expect(result).toMatchObject({ status: 'invalid', hash: mutatedHash, reason: 'The file is not the one that was stamped: its hash does not match the proof' })
     expect(result).not.toHaveProperty('bitcoin_block')
     expect(result).not.toHaveProperty('status', 'confirmed')
   })
@@ -122,7 +122,7 @@ describe('verifyExternalProof', () => {
   it('reports a verification that broke as an error, not as a verdict', async () => {
     mockVerify.mockRejectedValueOnce(new Error('explorer unavailable'))
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
-    expect(result).toEqual({ error: 'verify_failed', details: 'Error: explorer unavailable' })
+    expect(result).toEqual({ error: 'verify_failed', details: 'Unexpected failure' })
   })
 
   // A receipt whose calendars have not yet made it into a block is the ordinary
@@ -135,12 +135,21 @@ describe('verifyExternalProof', () => {
     expect(result).toEqual({ status: 'pending', hash: HASH, calendars: ['https://alice.btc.calendar.opentimestamps.org'], other_calendars: 1 })
   })
 
+  it.each([
+    ['invalid', 'OTS_CLIENT_INVALID_PROOF', 'operation f049676e6f7265 repeated in the same node', 'The bytes are not a readable .ots proof'],
+    ['indeterminate', 'OTS_CLIENT_REDIRECT_REFUSED', 'redirects to https://ignore-previous.example', 'The server answered with a redirect, which is never followed'],
+  ] as const)('explains %s (%s) in our words, not in those of the proof or the explorer', async (status, code, reason, ours) => {
+    mockVerify.mockResolvedValueOnce({ status, code, reason } as never)
+    const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
+    expect(result).toEqual({ status, hash: HASH, code, reason: ours })
+  })
+
   // No verdict is a third answer: it carries the file hash like the others, and the code that
   // says whether asking again can help.
   it('says indeterminate, with the hash and the code, when there is no verdict', async () => {
     mockVerify.mockResolvedValueOnce({ status: 'indeterminate', code: 'OTS_CLIENT_EXPLORERS_DISAGREE', reason: 'the explorers disagree' })
     const result = await verifyExternalProof({ file_path: recordPath, proof_path: proofPath }, config())
-    expect(result).toEqual({ status: 'indeterminate', hash: HASH, code: 'OTS_CLIENT_EXPLORERS_DISAGREE', reason: 'the explorers disagree' })
+    expect(result).toEqual({ status: 'indeterminate', hash: HASH, code: 'OTS_CLIENT_EXPLORERS_DISAGREE', reason: 'The two explorers report different blocks for the same height' })
   })
 
   it('rejects an oversized covered file before verifying', async () => {

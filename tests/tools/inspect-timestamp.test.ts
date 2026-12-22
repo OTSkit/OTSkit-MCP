@@ -97,7 +97,7 @@ describe('inspect_timestamp', () => {
     expect(inspectTimestamp({ id: 'bad' }, db, MOCK_CONFIG)).toEqual({
       error: 'proof_invalid',
       code: 'OTS_TRUNCATED_STREAM',
-      details: expect.any(String),
+      details: 'The stored file could not be read as an .ots proof',
     })
   })
 

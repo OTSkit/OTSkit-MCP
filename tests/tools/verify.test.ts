@@ -82,7 +82,7 @@ describe('verify', () => {
     insertStamp(db, { id: 'i-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
     const result = await verifyTimestamp({ id: 'i-id' }, db, MOCK_CONFIG)
-    expect(result).toEqual({ status: 'invalid', hash: 'a'.repeat(64), code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'File hash does not match proof' })
+    expect(result).toEqual({ status: 'invalid', hash: 'a'.repeat(64), code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'The file is not the one that was stamped: its hash does not match the proof' })
     expect(getStamp(db, 'i-id')?.status).not.toBe('confirmed')
   })
 
@@ -119,7 +119,7 @@ describe('verify', () => {
     expect(result).toMatchObject({ status: 'invalid' })
     const record = getStamp(db, 'dg-id')
     expect(record?.status).toBe('failed')
-    expect(record?.last_error).toBe('File hash does not match proof')
+    expect(record?.last_error).toBe('The file is not the one that was stamped: its hash does not match the proof')
   })
 
   it('says indeterminate, with the code, when Bitcoin could not be asked', async () => {
@@ -132,7 +132,7 @@ describe('verify', () => {
     const result = await verifyTimestamp({ id: 'n-id' }, db, MOCK_CONFIG)
     expect(result).toEqual({
       status: 'indeterminate', hash: 'a'.repeat(64), code: 'OTS_CLIENT_TIMEOUT',
-      reason: 'Could not check Bitcoin block 850000: no answer',
+      reason: 'The server did not answer in time',
     })
     expect(getStamp(db, 'n-id')?.status).toBe('pending')
   })
@@ -148,6 +148,19 @@ describe('verify', () => {
     expect(await verifyTimestamp({ id: 'w-id' }, db, MOCK_CONFIG)).toMatchObject({ status: 'indeterminate', code: 'OTS_CLIENT_WEAK_HASH' })
   })
 
+  // The words of a parser or an explorer can be a stranger's, and list_pending gives last_error.
+  it('keeps the words of an invalid proof out of the answer and out of last_error', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_INVALID_PROOF', reason: 'operation f049474e4f5245 repeated in the same node' })
+
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/x.ots'
+    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    insertStamp(db, { id: 'x-id', hash: 'a'.repeat(64), proof_path: proofPath })
+
+    const reason = 'The bytes are not a readable .ots proof'
+    expect(await verifyTimestamp({ id: 'x-id' }, db, MOCK_CONFIG)).toMatchObject({ status: 'invalid', code: 'OTS_CLIENT_INVALID_PROOF', reason })
+    expect(getStamp(db, 'x-id')).toMatchObject({ status: 'failed', last_error: reason })
+  })
+
   it('reports a verification that broke as an error, not as a verdict', async () => {
     mockVerify.mockRejectedValueOnce(new Error('socket hang up'))
 
@@ -156,7 +169,7 @@ describe('verify', () => {
     insertStamp(db, { id: 't-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
     const result = await verifyTimestamp({ id: 't-id' }, db, MOCK_CONFIG)
-    expect(result).toEqual({ error: 'verify_failed', details: 'Error: socket hang up' })
+    expect(result).toEqual({ error: 'verify_failed', details: 'Unexpected failure' })
     expect(getStamp(db, 't-id')?.status).toBe('pending')
   })
 

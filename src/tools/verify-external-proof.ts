@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { VerificationResult } from '@otskit/client'
 import { makeClient } from '../ots-client.js'
+import { errorText, textFor } from '../error-text.js'
 import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import { hashFileStreaming, validateFilePath, MAX_PROOF_BYTES } from '../utils.js'
 import type { Config } from '../types.js'
@@ -49,7 +50,7 @@ export async function verifyExternalProof(
   try {
     result = await client.verify(proofBytes, hash)
   } catch (e) {
-    return { error: 'verify_failed', details: String(e) }
+    return { error: 'verify_failed', details: errorText(e) }
   }
 
   switch (result.status) {
@@ -58,8 +59,8 @@ export async function verifyExternalProof(
     case 'pending':
       return { status: 'pending', hash, ...proofCalendars(proofBytes) }
     case 'invalid':
-      return { status: 'invalid', hash, code: result.code, reason: result.reason }
+      return { status: 'invalid', hash, code: result.code, reason: textFor(result.code) }
     case 'indeterminate':
-      return { status: 'indeterminate', hash, code: result.code, reason: result.reason }
+      return { status: 'indeterminate', hash, code: result.code, reason: textFor(result.code) }
   }
 }

@@ -48,7 +48,7 @@ export function inspectTimestamp(
     // Nothing was counted, so there is nothing to report but why: zeros would read as an empty proof.
     const code = (e as { code?: unknown }).code
     if (typeof code !== 'string') throw e
-    return { error: 'proof_invalid', code, details: (e as Error).message }
+    return { error: 'proof_invalid', code, details: 'The stored file could not be read as an .ots proof' }
   }
 
   return {

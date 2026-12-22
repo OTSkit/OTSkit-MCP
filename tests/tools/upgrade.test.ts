@@ -5,6 +5,7 @@ import { writeFileSync, mkdirSync, readFileSync } from 'fs'
 import { initDb } from '../../src/db/schema.js'
 import { insertStamp, getStamp } from '../../src/db/stamps.js'
 import { upgradeTimestamp } from '../../src/tools/upgrade-timestamp.js'
+import { textFor } from '../../src/error-text.js'
 import type { Config } from '../../src/types.js'
 import { UpgradeError } from '@otskit/client'
 import type { UpgradeOptions, UpgradeResult, VerificationResult } from '@otskit/client'
@@ -95,7 +96,7 @@ describe('upgrade', () => {
     expect(result).toMatchObject({ id: 'down', status: 'pending', attempt_count: 1 })
     const record = getStamp(db, 'down')
     expect(record?.status).toBe('pending')
-    expect(record?.last_error).toBe('OTS_CLIENT_UPGRADE_FAILED: 2 calendars failed')
+    expect(record?.last_error).toBe('OTS_CLIENT_UPGRADE_FAILED: Nothing new came for the proof and at least one calendar failed')
   })
 
   // Asking again cannot help: the watcher only retries what is still `pending`.
@@ -105,7 +106,7 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'orphan' }, db, MOCK_CONFIG)
 
-    expect(result).toEqual({ error: 'cannot_complete', details: 'OTS_CLIENT_NO_CALENDAR_TO_ASK: No calendar to ask' })
+    expect(result).toEqual({ error: 'cannot_complete', details: 'OTS_CLIENT_NO_CALENDAR_TO_ASK: The proof has no Bitcoin attestation and names no calendar that can be asked' })
     expect(getStamp(db, 'orphan')?.status).toBe('failed')
   })
 
@@ -135,8 +136,8 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'err' }, db, MOCK_CONFIG)
 
-    expect(result).toMatchObject({ error: 'calendar_error', details: 'Error: unexpected failure' })
-    expect(getStamp(db, 'err')).toMatchObject({ status: 'pending', attempt_count: 1 })
+    expect(result).toMatchObject({ error: 'calendar_error', details: 'Unexpected failure' })
+    expect(getStamp(db, 'err')).toMatchObject({ status: 'pending', attempt_count: 1, last_error: 'Unexpected failure' })
   })
 
   it('does NOT confirm an upgraded proof the blockchain does not back', async () => {
@@ -197,8 +198,8 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'forged' }, db, MOCK_CONFIG)
 
-    expect(result).toMatchObject({ error: 'invalid_proof', details: 'No attestation matches its block' })
-    expect(getStamp(db, 'forged')).toMatchObject({ status: 'failed', last_error: 'No attestation matches its block' })
+    expect(result).toMatchObject({ error: 'invalid_proof', details: 'No Bitcoin attestation of the proof matches its block' })
+    expect(getStamp(db, 'forged')).toMatchObject({ status: 'failed', last_error: 'No Bitcoin attestation of the proof matches its block' })
   })
 
   // The Bitcoin attestation that does not match may not be the only one to come: a calendar the
@@ -211,7 +212,7 @@ describe('upgrade', () => {
 
     expect(mockUpgrade).toHaveBeenLastCalledWith(ON_DISK, { askPending: true })
     expect(result).toMatchObject({ id: 'early', status: 'pending', attempt_count: 1 })
-    expect(getStamp(db, 'early')).toMatchObject({ status: 'pending', last_error: MISMATCH.reason })
+    expect(getStamp(db, 'early')).toMatchObject({ status: 'pending', last_error: 'No Bitcoin attestation of the proof matches its block' })
   })
 
   it('confirms a mismatched proof once a calendar it names gives the attestation that matches', async () => {
@@ -234,7 +235,7 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'old' }, db, MOCK_CONFIG)
 
-    expect(result).toMatchObject({ error: 'invalid_proof', details: MISMATCH.reason })
+    expect(result).toMatchObject({ error: 'invalid_proof', details: 'No Bitcoin attestation of the proof matches its block' })
     expect(getStamp(db, 'old')?.status).toBe('failed')
   })
 
@@ -264,7 +265,8 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'stuck' }, db, MOCK_CONFIG)
 
-    expect(result).toEqual({ error: 'cannot_complete', details: `${code}: never` })
+    expect(result).toEqual({ error: 'cannot_complete', details: `${code}: ${textFor(code)}` })
+    expect(textFor(code)).not.toContain('No explanation')
     expect(getStamp(db, 'stuck')?.status).toBe('failed')
   })
 })

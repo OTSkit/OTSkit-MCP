@@ -2,6 +2,7 @@ import { mkdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { makeClient } from '../ots-client.js'
+import { stampErrorText } from '../error-text.js'
 import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config, StampRecord } from '../types.js'
@@ -37,7 +38,7 @@ export async function createTimestamp(
   try {
     proofBuffer = await client.stamp(normalizedHash)
   } catch (e) {
-    return { error: 'calendar_error', details: String(e) }
+    return { error: 'calendar_error', details: stampErrorText(e) }
   }
   const responseTimeMs = Date.now() - t0
   // Before anything is stored: a proof that cannot be read back is not kept.

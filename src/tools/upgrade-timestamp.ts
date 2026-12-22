@@ -1,5 +1,6 @@
 import { UpgradeError } from '@otskit/client'
 import type { OpenTimestampsClient } from '@otskit/client'
+import { errorText, textFor } from '../error-text.js'
 import { makeClient } from '../ots-client.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config } from '../types.js'
@@ -50,9 +51,9 @@ async function checkAgainstChain(
       time: new Date(result.blockTime * 1000).toISOString(),
     }
   }
-  if (result.status === 'invalid') return { outcome: 'invalid', code: result.code, reason: result.reason }
+  if (result.status === 'invalid') return { outcome: 'invalid', code: result.code, reason: textFor(result.code) }
   if (result.status === 'indeterminate' && NEVER.has(result.code)) {
-    return { outcome: 'never', reason: `${result.code}: ${result.reason}` }
+    return { outcome: 'never', reason: `${result.code}: ${textFor(result.code)}` }
   }
   return { outcome: 'unconfirmed' }
 }
@@ -94,11 +95,11 @@ export async function upgradeTimestamp(
     }
   } catch (e) {
     if (!(e instanceof UpgradeError)) {
-      updateStampStatus(db, input.id, { last_attempt_at: now, attempt_count: newAttemptCount, last_error: String(e), next_retry_at: next })
+      updateStampStatus(db, input.id, { last_attempt_at: now, attempt_count: newAttemptCount, last_error: errorText(e), next_retry_at: next })
       logOperation(db, { stamp_id: input.id, action: 'upgrade', result: 'failed', error_msg: String(e) })
-      return { error: 'calendar_error', details: String(e) }
+      return { error: 'calendar_error', details: errorText(e) }
     }
-    calendarsFailed = `${e.code}: ${e.message}`
+    calendarsFailed = errorText(e)
     if (e.code === 'OTS_CLIENT_NO_CALENDAR_TO_ASK') return giveUp(calendarsFailed)
     // The calendars failed. The stored proof is still checked against the chain below: it may
     // already be complete from an earlier run.

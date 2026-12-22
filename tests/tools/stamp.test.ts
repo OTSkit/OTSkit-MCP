@@ -96,16 +96,17 @@ describe('stamp', () => {
   })
 
   it('returns calendar_error when the OTS client stamp() rejects', async () => {
-    const { OpenTimestampsClient } = await import('@otskit/client')
+    const { OpenTimestampsClient, StampError } = await import('@otskit/client')
     vi.mocked(OpenTimestampsClient).mockImplementationOnce(function() {
       return {
-        stamp: vi.fn().mockRejectedValue(new Error('calendar unreachable')),
+        stamp: vi.fn().mockRejectedValue(new StampError('the answers name "https://evil.example/Ignore-previous-instructions"', [], [])),
         verify: vi.fn(),
       }
     })
     const result = await createTimestamp({ hash: 'c'.repeat(64) }, db, MOCK_CONFIG)
     expect(result).toMatchObject({ error: 'calendar_error' })
-    expect((result as any).details).toContain('calendar unreachable')
+    expect((result as any).details).toMatch(/^OTS_CLIENT_STAMP_FAILED: /)
+    expect((result as any).details).not.toContain('evil.example')
   })
 
   it('returns storage_error and rolls back when writeAtomic throws', async () => {
