@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync, renameSync, realpathSync, statSync, createReadStream } from 'node:fs'
+import { writeFileSync, renameSync, realpathSync, statSync, createReadStream, openSync, fstatSync, readFileSync, closeSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
@@ -89,4 +89,36 @@ export async function hashFileStreaming(filePath: string, maxBytes: number): Pro
   })
   await pipeline(createReadStream(filePath), limiter, hash)
   return hash.digest('hex')
+}
+
+// OTS receipts are normally kilobytes, and a proof is read whole into memory before the
+// parser sees it. @otskit/client refuses anything larger too.
+export const MAX_PROOF_BYTES = 1024 * 1024
+
+type ProofReadError = { error: 'proof_missing' | 'storage_error' | 'file_too_large'; details: string }
+
+/**
+ * Reads a stored proof through one descriptor, so the size that was checked is the size
+ * that is read. The path is never part of the answer: it is the server's, not the agent's.
+ */
+export function readProofFile(path: string): Buffer | ProofReadError {
+  let fd: number
+  try {
+    fd = openSync(path, 'r')
+  } catch (e) {
+    const code = String((e as NodeJS.ErrnoException).code)
+    return code === 'ENOENT'
+      ? { error: 'proof_missing', details: 'The proof file is no longer on disk' }
+      : { error: 'storage_error', details: `Cannot open the proof file: ${code}` }
+  }
+  try {
+    const st = fstatSync(fd)
+    if (!st.isFile()) return { error: 'storage_error', details: 'The proof path is not a regular file' }
+    if (st.size > MAX_PROOF_BYTES) return { error: 'file_too_large', details: `proof exceeds ${MAX_PROOF_BYTES} bytes` }
+    return readFileSync(fd)
+  } catch (e) {
+    return { error: 'storage_error', details: `Cannot read the proof file: ${String((e as NodeJS.ErrnoException).code)}` }
+  } finally {
+    closeSync(fd)
+  }
 }

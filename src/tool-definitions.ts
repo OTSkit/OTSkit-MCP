@@ -64,7 +64,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'inspect_timestamp',
-    description: 'Reads a stored proof file from disk without any network calls. Returns proof metadata including size, number of calendar attestations (pending promises from OTS servers) and Bitcoin attestations. has_bitcoin_attestation reports only what the file claims — it is a structural check, not evidence that Bitcoin backs the claim. Use verify_timestamp, which checks the block header on-chain, before telling a user that a stamp is confirmed.',
+    description: 'Reads a stored proof file from disk without any network calls. Returns proof metadata including size and how many attestations of each kind the file holds: calendar_attestations (pending promises from OTS servers), bitcoin_attestations, litecoin_attestations and unknown_attestations (any other kind, such as Ethereum). A file that cannot be read as a proof is an error (proof_invalid, with the reason in code), as is one over 1 MiB (file_too_large); neither is reported as an empty proof. has_bitcoin_attestation reports only what the file claims — it is a structural check, not evidence that Bitcoin backs the claim. Use verify_timestamp, which checks the block header on-chain, before telling a user that a stamp is confirmed.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
