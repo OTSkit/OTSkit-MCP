@@ -83,6 +83,20 @@ describe('verify', () => {
     expect(getStamp(db, 'i-id')?.status).not.toBe('confirmed')
   })
 
+  // Whether a calendar can still complete it is for upgrade_timestamp to find out and to settle.
+  it('leaves a pending stamp pending when no Bitcoin attestation matches its block', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH', reason: 'No attestation matches its block' })
+
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/early.ots'
+    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    insertStamp(db, { id: 'early-id', hash: 'a'.repeat(64), proof_path: proofPath })
+
+    const result = await verifyTimestamp({ id: 'early-id' }, db, MOCK_CONFIG)
+
+    expect(result).toMatchObject({ status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH' })
+    expect(getStamp(db, 'early-id')?.status).toBe('pending')
+  })
+
   it('downgrades an already confirmed stamp when the chain contradicts it', async () => {
     mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'File hash does not match proof' })
 

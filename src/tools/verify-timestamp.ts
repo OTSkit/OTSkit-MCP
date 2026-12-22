@@ -49,8 +49,13 @@ export async function verifyTimestamp(
 
     case 'invalid':
       // The chain contradicts the stored proof, so the record must stop claiming otherwise —
-      // a stamp left at 'confirmed' here would outlive the evidence for it.
-      updateStampStatus(db, input.id, { status: 'failed', last_error: result.reason })
+      // a stamp left at 'confirmed' here would outlive the evidence for it. A pending stamp
+      // whose Bitcoin attestation does not match stays pending: a calendar it names may still
+      // hold the one that does, and upgrade_timestamp asks for it and decides when to give up.
+      updateStampStatus(db, input.id, {
+        ...(!(record.status === 'pending' && result.code === 'OTS_CLIENT_ATTESTATION_MISMATCH') && { status: 'failed' as const }),
+        last_error: result.reason,
+      })
       logOperation(db, { stamp_id: input.id, action: 'verify', result: 'failed', error_msg: result.reason })
       return { status: 'invalid', hash: record.hash, code: result.code, reason: result.reason }
 

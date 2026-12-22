@@ -7,16 +7,18 @@ import { insertStamp, getStamp } from '../../src/db/stamps.js'
 import { upgradeTimestamp } from '../../src/tools/upgrade-timestamp.js'
 import type { Config } from '../../src/types.js'
 import { UpgradeError } from '@otskit/client'
-import type { UpgradeResult, VerificationResult } from '@otskit/client'
+import type { UpgradeOptions, UpgradeResult, VerificationResult } from '@otskit/client'
 
 // Typed with the client's own result types: a change of shape there fails `pnpm typecheck` here.
 const NOTHING_NEW: UpgradeResult<Buffer> = { proof: Buffer.from([1, 2, 3]), complete: false, changed: false, failures: [] }
 const FROM_CALENDAR = Buffer.from([0xaa, 0xbb])
 const COMPLETED: UpgradeResult<Buffer> = { proof: FROM_CALENDAR, complete: true, changed: true, failures: [] }
+const MISMATCH = { status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH', reason: 'No attestation matches its block' } satisfies VerificationResult
+const NO_CALENDAR = new UpgradeError('No calendar to ask', [], { code: 'OTS_CLIENT_NO_CALENDAR_TO_ASK' })
 const NOT_YET: VerificationResult = { status: 'pending', code: 'OTS_CLIENT_NOT_CONFIRMED_YET', reason: 'Not confirmed yet' }
 
 const { mockUpgrade, mockVerify } = vi.hoisted(() => ({
-  mockUpgrade: vi.fn<(proof: Uint8Array) => Promise<UpgradeResult<Buffer>>>(),
+  mockUpgrade: vi.fn<(proof: Uint8Array, options?: UpgradeOptions) => Promise<UpgradeResult<Buffer>>>(),
   mockVerify: vi.fn<(proof: Uint8Array, hash?: string) => Promise<VerificationResult>>(),
 }))
 
@@ -168,15 +170,52 @@ describe('upgrade', () => {
     expect(getStamp(db, 'btc')).toMatchObject({ status: 'confirmed', bitcoin_block: 952440 })
   })
 
-  it('marks the stamp failed when the chain contradicts the proof', async () => {
+  it('marks the stamp failed when the chain contradicts a proof that names no calendar to ask', async () => {
     stored('forged')
-    mockUpgrade.mockResolvedValueOnce(COMPLETED)
-    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH', reason: 'No attestation matches its block' })
+    mockUpgrade.mockResolvedValueOnce(COMPLETED).mockRejectedValueOnce(NO_CALENDAR)
+    mockVerify.mockResolvedValueOnce(MISMATCH)
 
     const result = await upgradeTimestamp({ id: 'forged' }, db, MOCK_CONFIG)
 
     expect(result).toMatchObject({ error: 'invalid_proof', details: 'No attestation matches its block' })
     expect(getStamp(db, 'forged')).toMatchObject({ status: 'failed', last_error: 'No attestation matches its block' })
+  })
+
+  // The Bitcoin attestation that does not match may not be the only one to come: a calendar the
+  // proof still names can hold the one that does.
+  it('keeps a mismatched proof pending while a calendar it names has nothing new', async () => {
+    stored('early')
+    mockVerify.mockResolvedValueOnce(MISMATCH)
+
+    const result = await upgradeTimestamp({ id: 'early' }, db, MOCK_CONFIG)
+
+    expect(mockUpgrade).toHaveBeenLastCalledWith(ON_DISK, { askPending: true })
+    expect(result).toMatchObject({ id: 'early', status: 'pending', attempt_count: 1 })
+    expect(getStamp(db, 'early')).toMatchObject({ status: 'pending', last_error: MISMATCH.reason })
+  })
+
+  it('confirms a mismatched proof once a calendar it names gives the attestation that matches', async () => {
+    const proofPath = stored('late')
+    mockUpgrade.mockResolvedValueOnce(NOTHING_NEW).mockResolvedValueOnce(COMPLETED)
+    mockVerify.mockResolvedValueOnce(MISMATCH)
+      .mockResolvedValueOnce({ status: 'verified', blockHeight: 952440, blockTime: 1_700_000_000, blockHash: '00'.repeat(32) })
+
+    const result = await upgradeTimestamp({ id: 'late' }, db, MOCK_CONFIG)
+
+    expect(readFileSync(proofPath)).toEqual(FROM_CALENDAR)
+    expect(mockVerify).toHaveBeenLastCalledWith(FROM_CALENDAR, HASH)
+    expect(result).toMatchObject({ id: 'late', status: 'confirmed', bitcoin_block: 952440 })
+  })
+
+  it('gives up on a mismatched proof a week after the stamp, calendars or not', async () => {
+    stored('old')
+    db.run('UPDATE stamps SET created_at = ? WHERE id = ?', [new Date(Date.now() - 8 * 24 * 3_600_000).toISOString(), 'old'])
+    mockVerify.mockResolvedValueOnce(MISMATCH)
+
+    const result = await upgradeTimestamp({ id: 'old' }, db, MOCK_CONFIG)
+
+    expect(result).toMatchObject({ error: 'invalid_proof', details: MISMATCH.reason })
+    expect(getStamp(db, 'old')?.status).toBe('failed')
   })
 
   // An unreachable explorer says nothing about the proof, so the stamp has to

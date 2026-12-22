@@ -15,7 +15,7 @@ type UpgradeTimestampErr       = { error: 'not_found' | 'calendar_error' | 'stor
 type ChainCheck =
   | { outcome: 'verified'; block: number; time: string }
   | { outcome: 'unconfirmed' }
-  | { outcome: 'invalid'; reason: string }
+  | { outcome: 'invalid'; code: string; reason: string }
   | { outcome: 'never'; reason: string }
 
 // Verdicts that the same proof will get every time: asking again cannot change them.
@@ -50,12 +50,16 @@ async function checkAgainstChain(
       time: new Date(result.blockTime * 1000).toISOString(),
     }
   }
-  if (result.status === 'invalid') return { outcome: 'invalid', reason: result.reason }
+  if (result.status === 'invalid') return { outcome: 'invalid', code: result.code, reason: result.reason }
   if (result.status === 'indeterminate' && NEVER.has(result.code)) {
     return { outcome: 'never', reason: `${result.code}: ${result.reason}` }
   }
   return { outcome: 'unconfirmed' }
 }
+
+// How long a proof whose Bitcoin attestation does not match its block is still asked about, counted
+// from the stamp. Calendars confirm within hours; past this the stamp is given up as failed.
+const MISMATCH_RETRY_MS = 7 * 24 * 3_600_000
 
 function nextRetryAt(attemptCount: number): string {
   const base = Math.min(30_000 * Math.pow(2, attemptCount), 3_600_000)
@@ -99,7 +103,28 @@ export async function upgradeTimestamp(
     // already be complete from an earlier run.
   }
 
-  const chain = await checkAgainstChain(client, proof, record.hash)
+  let chain = await checkAgainstChain(client, proof, record.hash)
+
+  // No Bitcoin attestation of the proof matches its block. `upgrade` took the proof for complete
+  // and asked nobody, but a calendar it still names may hold the attestation that does match.
+  if (chain.outcome === 'invalid' && chain.code === 'OTS_CLIENT_ATTESTATION_MISMATCH') {
+    let askable = true
+    try {
+      const round = await client.upgrade(proof, { askPending: true })
+      if (round.changed) {
+        writeAtomic(record.proof_path, round.proof)
+        proof = round.proof
+        chain = await checkAgainstChain(client, proof, record.hash)
+      }
+    } catch (e) {
+      askable = !(e instanceof UpgradeError && e.code === 'OTS_CLIENT_NO_CALENDAR_TO_ASK')
+    }
+    const young = Date.now() - Date.parse(record.created_at) < MISMATCH_RETRY_MS
+    if (chain.outcome === 'invalid' && askable && young) {
+      calendarsFailed = chain.reason
+      chain = { outcome: 'unconfirmed' }
+    }
+  }
 
   function giveUp(reason: string): UpgradeTimestampErr {
     updateStampStatus(db, input.id, { status: 'failed', last_error: reason, last_attempt_at: now, attempt_count: newAttemptCount })
