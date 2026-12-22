@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { getDb } from './db/index.js'
 import { loadConfig, ConfigError } from './config.js'
 import { createTimestamp } from './tools/create-timestamp.js'
@@ -40,6 +40,10 @@ export async function runServer(): Promise<void> {
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params
+    // The one failure that is a protocol error and not a tool result: there is no tool to answer.
+    if (!TOOL_DEFINITIONS.some(tool => tool.name === name)) {
+      throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`, { error: 'unknown_tool', tool: name })
+    }
     try {
       const config = getConfig()
       const gate = featureDisabledError(name, config)
@@ -55,8 +59,8 @@ export async function runServer(): Promise<void> {
         case 'hash_file':         result = await hashFileTool(parse(PathInput, args), config); break
         case 'stamp_file':        result = await stampFile(parse(PathInput, args), getDb(), config); break
         case 'watch':             result = openWatchWindow(parse(WatchInput, args).interval_minutes); break
-        default:
-          return { content: [{ type: 'text', text: JSON.stringify({ error: 'unknown_tool', tool: name }) }], isError: true }
+        /* c8 ignore next */
+        default: throw new Error(`${name} is listed but has no handler`)
       }
       const isError = Boolean(result && typeof result === 'object' && 'error' in result)
       return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }], isError }

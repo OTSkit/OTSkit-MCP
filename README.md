@@ -71,6 +71,8 @@ Each command writes the MCP entry into the agent's config file, makes a `.bak` b
 | `hash_file` | Compute the SHA-256 of a local file and return it as a 64-char hex string (no network calls) |
 | `stamp_file` | Compute SHA-256 of a local file and stamp it on Bitcoin in one step |
 
+A tool that fails answers with a result marked `isError`. A name that is not in this table is a JSON-RPC error instead: code `-32602`, with `{ "error": "unknown_tool", "tool": "<name>" }` in `data`.
+
 ## Data directory
 
 All data is stored in `~/.ots-mcp/`:
@@ -103,7 +105,7 @@ Create `~/.ots-mcp/config.json` to override defaults:
 
 `calendars` is where stamps are sent. It takes two to ten of the four aggregators above or of the four calendars behind them (`alice.btc.calendar.opentimestamps.org`, `bob.btc.calendar.opentimestamps.org`, `finney.calendar.eternitywall.com`, `btc.calendar.catallaxy.com`), so a file written for 0.10 keeps working.
 
-If `config.json` is not valid JSON, has a key the server does not know or a value out of range, no tool runs: each call answers `config_invalid` and names the field. The server never falls back to its defaults, because they would lift the restrictions the file imposes (`preserve_whitelist`, `stamp_enabled`). Correct the file and call again; no restart is needed.
+If `config.json` is not valid JSON, has a key the server does not know or a value out of range, no tool runs: each call to one of the tools above answers `config_invalid` and names the field. The server never falls back to its defaults, because they would lift the restrictions the file imposes (`preserve_whitelist`, `stamp_enabled`). Correct the file and call again; no restart is needed.
 
 ## Verification results
 

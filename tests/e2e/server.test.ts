@@ -153,14 +153,19 @@ describe('MCP server — E2E', () => {
     expect(body.error).toBe('invalid_hash')
   }, 10000)
 
-  it('herramienta desconocida devuelve error unknown_tool', async () => {
+  it('herramienta desconocida devuelve un error de protocolo y el servidor sigue atendiendo', async () => {
     const res = await client.request('tools/call', {
       name: 'herramienta_que_no_existe',
       arguments: {},
     })
-    const text = ((res as any).result?.content?.[0]?.text ?? '') as string
-    const body = JSON.parse(text)
-    expect(body.error).toBe('unknown_tool')
+    expect(res).not.toHaveProperty('result')
+    expect((res as any).error).toMatchObject({
+      code: -32602,
+      message: expect.stringContaining('herramienta_que_no_existe'),
+      data: { error: 'unknown_tool', tool: 'herramienta_que_no_existe' },
+    })
+    const after = await client.request('tools/list', {})
+    expect((after as any).result?.tools).toHaveLength(9)
   }, 10000)
 
 })

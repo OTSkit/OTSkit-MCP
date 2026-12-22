@@ -135,10 +135,16 @@ describe('runServer — CallTool dispatch', () => {
     expect(mockWatch).toHaveBeenCalled()
   })
 
-  it('returns isError:true for an unknown tool name', async () => {
-    const res = await callToolHandler({ params: { name: 'nonexistent_tool', arguments: {} } })
-    expect(res.isError).toBe(true)
-    expect(res.content[0].text).toContain('unknown_tool')
+  it('answers an unknown tool name with a protocol error, before reading the configuration', async () => {
+    mockLoadConfig.mockClear()
+    vi.mocked(featureDisabledError).mockClear()
+    await expect(callToolHandler({ params: { name: 'nonexistent_tool', arguments: {} } })).rejects.toMatchObject({
+      code: -32602,
+      message: expect.stringContaining('nonexistent_tool'),
+      data: { error: 'unknown_tool', tool: 'nonexistent_tool' },
+    })
+    expect(mockLoadConfig).not.toHaveBeenCalled()
+    expect(featureDisabledError).not.toHaveBeenCalled()
   })
 
   it('returns isError:true when the feature gate blocks the tool', async () => {
