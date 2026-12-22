@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { spawn } from 'child_process'
 import type { ChildProcess } from 'child_process'
-import { mkdirSync, rmSync } from 'fs'
+import { mkdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
@@ -61,7 +61,12 @@ let client: McpClient
 beforeAll(async () => {
   mkdirSync(DATA_DIR, { recursive: true })
 
-  proc = spawn('node', [join(process.cwd(), 'dist/index.js'), 'serve'], {
+  // Started the way a registry client starts it: with the arguments server.json declares.
+  const listing = JSON.parse(readFileSync('server.json', 'utf8')) as {
+    packages: { packageArguments?: { type: string; value: string }[] }[]
+  }
+  const args = (listing.packages[0].packageArguments ?? []).map(a => a.value)
+  proc = spawn('node', [join(process.cwd(), 'dist/index.js'), ...args], {
     env: { ...process.env, OTS_MCP_DATA_DIR: DATA_DIR },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
@@ -77,6 +82,8 @@ beforeAll(async () => {
     clientInfo: { name: 'e2e-test', version: '1.0' },
   })
   expect((init as any).result?.serverInfo?.name).toBe('ots-mcp')
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+  expect((init as any).result?.serverInfo?.version).toBe(version)
   client.notify('notifications/initialized')
 }, 15000)
 

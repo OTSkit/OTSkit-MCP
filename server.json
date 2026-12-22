@@ -12,6 +12,12 @@
       "registryType": "npm",
       "identifier": "@otskit/mcp",
       "version": "0.10.1",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ],
       "transport": {
         "type": "stdio"
       },

@@ -37,6 +37,7 @@
     "dev": "tsup src/index.ts --format esm --watch",
     "typecheck": "tsc --noEmit && tsc -p tests",
     "test": "vitest run",
+    "test:e2e": "vitest run --dir tests/e2e --exclude '**/node_modules/**'",
     "coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "prepublishOnly": "node scripts/publishable.mjs"

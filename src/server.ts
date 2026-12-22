@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -16,6 +17,9 @@ import { TOOL_DEFINITIONS } from './tool-definitions.js'
 import { HashInput, IdInput, PathInput, ListInput, WatchInput, VerifyExternalProofInput, parse } from './schemas.js'
 import { featureDisabledError } from './feature-gate.js'
 
+// The manifest is read when the server starts: the release sets the version after the build.
+const { version } = createRequire(import.meta.url)('../package.json') as { version: string }
+
 export async function runServer(): Promise<void> {
   let config: ReturnType<typeof loadConfig> | null = null
   const getConfig = () => {
@@ -26,7 +30,7 @@ export async function runServer(): Promise<void> {
   }
 
   const server = new Server(
-    { name: 'ots-mcp', version: '0.1.0' },
+    { name: 'ots-mcp', version },
     { capabilities: { tools: {} } }
   )
 
