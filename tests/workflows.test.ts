@@ -157,4 +157,29 @@ describe('GitHub workflows', () => {
       expect(ci).toMatch(new RegExp(`node-version: '${oldest}'\\n {6}- run: pnpm test:e2e$`, 'm'))
     })
   })
+
+  describe('the Docker image', () => {
+    const dockerfile = readFileSync(new URL('../Dockerfile', import.meta.url), 'utf8')
+    const ci = workflows.find((w) => w.name === 'ci.yml')?.text ?? ''
+
+    it('installs the pnpm of the manifest, never whatever is latest', () => {
+      expect(dockerfile).not.toMatch(/pnpm@/)
+      expect(dockerfile).toMatch(/^RUN corepack enable$/m)
+      expect(dockerfile).toMatch(/pnpm install --frozen-lockfile/)
+    })
+
+    it('runs the server as the unprivileged user, without the build tools', () => {
+      const runtime = dockerfile.slice(dockerfile.lastIndexOf('\nFROM '))
+      expect(runtime).toMatch(/^USER node$/m)
+      expect(runtime).toMatch(/^ENV NODE_ENV=production$/m)
+      expect(runtime).not.toMatch(/pnpm/)
+      expect(runtime).toMatch(/^ENTRYPOINT \["node", "dist\/index\.js", "serve"\]$/m)
+    })
+
+    it('is built and asked for a tool call on every pull request', () => {
+      const job = jobsByName(ci).docker ?? ''
+      expect(job).toMatch(/^ {6}- run: docker build -t ots-mcp \.$/m)
+      expect(job).toMatch(/docker run --rm -i ots-mcp/)
+    })
+  })
 })
