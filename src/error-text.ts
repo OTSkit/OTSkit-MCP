@@ -16,6 +16,7 @@ const TEXT: Record<Code, string> = {
   OTS_CLIENT_PROOF_TOO_COSTLY: 'Reading the proof would take more work than a read may, so it was given up',
   OTS_CLIENT_NETWORK_ERROR: 'The server could not be reached',
   OTS_CLIENT_ADDRESS_REFUSED: 'The server is at an address that is not public, so nothing was sent',
+  OTS_CLIENT_ADDRESS_CHECK_UNAVAILABLE: 'This runtime cannot check the address of a server before connecting, so nothing was sent',
   OTS_CLIENT_ANSWER_UNREADABLE: 'The server gave no readable answer',
   OTS_CLIENT_ABORTED: 'The call was cancelled',
   OTS_CLIENT_TIMEOUT: 'The server did not answer in time',
