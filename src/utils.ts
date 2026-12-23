@@ -1,16 +1,17 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync, renameSync, realpathSync, statSync, createReadStream } from 'node:fs'
+import { writeFileSync, renameSync, realpathSync, statSync, createReadStream, openSync, fstatSync, readFileSync, closeSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 
 export function which(cmd: string): string | null {
+  const windows = process.platform === 'win32'
   try {
-    const out = execFileSync(
-      process.platform === 'win32' ? 'where' : 'which', [cmd]
-    ).toString().trim()
-    return out.split('\n')[0] ?? null
+    const found = execFileSync(windows ? 'where' : 'which', [cmd]).toString().split(/\r?\n/).filter(Boolean)
+    // npm leaves three files on Windows, and `where` lists first the one with no extension: a
+    // script for a Unix shell, which Windows cannot run.
+    return (windows ? found.find(path => /\.(exe|cmd|bat)$/i.test(path)) : found[0]) ?? null
   } catch {
     return null
   }
@@ -89,4 +90,46 @@ export async function hashFileStreaming(filePath: string, maxBytes: number): Pro
   })
   await pipeline(createReadStream(filePath), limiter, hash)
   return hash.digest('hex')
+}
+
+// OTS receipts are normally kilobytes, and a proof is read whole into memory before the
+// parser sees it. @otskit/client refuses anything larger too.
+export const MAX_PROOF_BYTES = 1024 * 1024
+
+type ProofReadError = { error: 'proof_missing' | 'storage_error' | 'file_too_large'; details: string }
+
+/**
+ * Reads a stored proof through one descriptor, so the size that was checked is the size
+ * that is read. The path is never part of the answer: it is the server's, not the agent's.
+ */
+/**
+ * A stored proof for the tools that hand it to the client: the bytes, or the error to answer
+ * with. A file that is gone is the storage's failure there, as it was before the limit.
+ */
+export function storedProof(path: string): Buffer | { error: 'storage_error' | 'file_too_large'; details: string } {
+  const read = readProofFile(path)
+  if (Buffer.isBuffer(read)) return read
+  return { error: read.error === 'file_too_large' ? read.error : 'storage_error', details: read.details }
+}
+
+export function readProofFile(path: string): Buffer | ProofReadError {
+  let fd: number
+  try {
+    fd = openSync(path, 'r')
+  } catch (e) {
+    const code = String((e as NodeJS.ErrnoException).code)
+    return code === 'ENOENT'
+      ? { error: 'proof_missing', details: 'The proof file is no longer on disk' }
+      : { error: 'storage_error', details: `Cannot open the proof file: ${code}` }
+  }
+  try {
+    const st = fstatSync(fd)
+    if (!st.isFile()) return { error: 'storage_error', details: 'The proof path is not a regular file' }
+    if (st.size > MAX_PROOF_BYTES) return { error: 'file_too_large', details: `proof exceeds ${MAX_PROOF_BYTES} bytes` }
+    return readFileSync(fd)
+  } catch (e) {
+    return { error: 'storage_error', details: `Cannot read the proof file: ${String((e as NodeJS.ErrnoException).code)}` }
+  } finally {
+    closeSync(fd)
+  }
 }

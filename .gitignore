@@ -19,3 +19,9 @@ server-card.json
 # Build artifacts / binaries
 mcp-publisher.exe
 mcp-publisher.tar.gz
+
+# Local tarballs of the unpublished client and core (see package.json)
+*.tgz
+
+# Coverage report
+coverage/

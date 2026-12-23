@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
-import { loadConfig, getDataDir } from '../src/config.js'
-import { DEFAULT_CALENDARS as DEFAULT_CALENDAR_URLS } from '@otskit/client'
+import { loadConfig, getDataDir, ConfigError } from '../src/config.js'
 
 const ORIG = process.env.OTS_MCP_DATA_DIR
 
@@ -36,57 +35,65 @@ describe('loadConfig', () => {
     expect(getDataDir()).toBe('/custom/path')
   })
 
-  it('rejects a non-https calendar URL and falls back to defaults', () => {
-    writeConfig({ calendars: ['http://evil.internal/'] })
-    const cfg = loadConfig()
-    expect(cfg.calendars.every(u => u.startsWith('https://'))).toBe(true)
-    expect(cfg.calendars).not.toContain('http://evil.internal/')
+  it('refuses a non-https calendar URL, naming the field', () => {
+    writeConfig({ calendars: ['http://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org'] })
+    expect(() => loadConfig()).toThrow(/config\.json.*calendars/)
   })
 
-  it('rejects a calendar host not in the allowlist (SSRF)', () => {
-    writeConfig({ calendars: ['https://169.254.169.254/'] })
-    const cfg = loadConfig()
-    expect(cfg.calendars).not.toContain('https://169.254.169.254/')
+  it('refuses a calendar host outside the allowlist (SSRF)', () => {
+    writeConfig({ calendars: ['https://169.254.169.254/', 'https://b.pool.opentimestamps.org'] })
+    expect(() => loadConfig()).toThrow(ConfigError)
   })
 
-  it('rejects unknown config keys and falls back to defaults', () => {
-    writeConfig({ totally_unknown_key: 'x' })
-    const cfg = loadConfig()
-    expect(cfg.calendars).toHaveLength(4)
+  it('refuses an unknown key instead of ignoring a misspelt restriction', () => {
+    writeConfig({ preserve_whitelis: ['/safe'] })
+    expect(() => loadConfig()).toThrow(/preserve_whitelis/)
   })
 
-  it('accepts a valid allowlisted calendar override', () => {
-    writeConfig({ calendars: ['https://alice.btc.calendar.opentimestamps.org'] })
-    const cfg = loadConfig()
-    expect(cfg.calendars).toEqual(['https://alice.btc.calendar.opentimestamps.org'])
-  })
-
-  // B1 — the MCP default calendars and host allowlist derive from @otskit/core.
-  it('default calendars mirror the canonical core list', () => {
-    const cfg = loadConfig()
-    expect(cfg.calendars).toEqual([...DEFAULT_CALENDAR_URLS])
-  })
-
-  it('falls back to defaults and writes to stderr when config file is invalid JSON', () => {
+  it('refuses a file that is not JSON', () => {
     const dir = `/tmp/ots-cfg-bad-${Date.now()}`
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'config.json'), '{ not valid json ]')
     process.env.OTS_MCP_DATA_DIR = dir
-
-    const errs: string[] = []
-    const orig = process.stderr.write.bind(process.stderr)
-    process.stderr.write = (s: any) => { errs.push(String(s)); return true }
-    const cfg = loadConfig()
-    process.stderr.write = orig
-
-    expect(errs.join('')).toContain('config parse error')
-    expect(cfg.stamp_enabled).toBe(true)
+    expect(() => loadConfig()).toThrow(ConfigError)
   })
 
-  it('every canonical default calendar is itself accepted by the host allowlist', () => {
-    for (const url of DEFAULT_CALENDAR_URLS) {
-      writeConfig({ calendars: [url] })
-      expect(loadConfig().calendars).toEqual([url])
-    }
+  // The restrictions a user saved must never be dropped because another field is wrong.
+  it('never falls back to defaults: a wrong field keeps the tools shut', () => {
+    writeConfig({ stamp_enabled: false, preserve_whitelist: ['/safe'], calendar_timeout_ms: 5 })
+    expect(() => loadConfig()).toThrow(/calendar_timeout_ms/)
+  })
+
+  it('stamps by default against the four public aggregators', () => {
+    expect(loadConfig().calendars).toEqual([
+      'https://a.pool.opentimestamps.org',
+      'https://b.pool.opentimestamps.org',
+      'https://a.pool.eternitywall.com',
+      'https://ots.btc.catallaxy.com',
+    ])
+  })
+
+  it('accepts an override with allowlisted aggregators', () => {
+    const calendars = ['https://a.pool.opentimestamps.org', 'https://a.pool.eternitywall.com']
+    writeConfig({ calendars })
+    expect(loadConfig().calendars).toEqual(calendars)
+  })
+
+  // The 0.10 README told users to list these four; their config must keep working, with
+  // every other preference they saved.
+  it('keeps a config written for 0.10 that names the calendars directly', () => {
+    const calendars = [
+      'https://alice.btc.calendar.opentimestamps.org',
+      'https://bob.btc.calendar.opentimestamps.org',
+      'https://finney.calendar.eternitywall.com',
+      'https://btc.calendar.catallaxy.com',
+    ]
+    writeConfig({ calendars, stamp_enabled: false, preserve_whitelist: ['/safe'] })
+    expect(loadConfig()).toMatchObject({ calendars, stamp_enabled: false, preserve_whitelist: ['/safe'] })
+  })
+
+  it('refuses a single calendar: a stamp needs two to answer', () => {
+    writeConfig({ calendars: ['https://a.pool.opentimestamps.org'] })
+    expect(() => loadConfig()).toThrow(/calendars/)
   })
 })

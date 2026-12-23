@@ -1,7 +1,9 @@
 import { mkdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { OpenTimestampsClient } from '@otskit/client'
+import { makeClient } from '../ots-client.js'
+import { stampErrorText } from '../error-text.js'
+import { proofCalendars, type ProofCalendars } from '../proof-calendars.js'
 import type { DatabaseLike } from '../db/driver.js'
 import type { Config, StampRecord } from '../types.js'
 import { getDataDir } from '../config.js'
@@ -11,9 +13,8 @@ import { writeAtomic } from '../utils.js'
 
 const HEX64 = /^[0-9a-f]{64}$/i
 
-type CreateTimestampSuccess = {
-  id: string; hash: string; status: 'pending'
-  calendars: string[]; created_at: string
+type CreateTimestampSuccess = ProofCalendars & {
+  id: string; hash: string; status: 'pending'; created_at: string
 }
 type CreateTimestampError = {
   error: 'invalid_hash' | 'calendar_error' | 'storage_error'
@@ -30,23 +31,18 @@ export async function createTimestamp(
   }
 
   const normalizedHash = input.hash.toLowerCase()
-  const client = new OpenTimestampsClient({
-    calendars: config.calendars,
-    resilience: {
-      totalTimeoutMs: config.calendar_timeout_ms,
-      connectTimeoutMs: Math.min(config.calendar_timeout_ms, 5000),
-      retries: { enabled: true, maxAttempts: config.retry_max_attempts, backoff: { strategy: 'exponential', initialDelayMs: 500, jitter: 'full' } },
-    },
-  })
+  const client = makeClient(config)
 
   const t0 = Date.now()
   let proofBuffer: Buffer
   try {
     proofBuffer = await client.stamp(normalizedHash)
   } catch (e) {
-    return { error: 'calendar_error', details: String(e) }
+    return { error: 'calendar_error', details: stampErrorText(e) }
   }
   const responseTimeMs = Date.now() - t0
+  // Before anything is stored: a proof that cannot be read back is not kept.
+  const named = proofCalendars(proofBuffer)
 
   const id = randomUUID()
   const proofDir = join(getDataDir(), 'proofs')
@@ -78,7 +74,7 @@ export async function createTimestamp(
     id: record.id,
     hash: record.hash,
     status: 'pending',
-    calendars: config.calendars,
+    ...named,
     created_at: record.created_at,
   }
 }

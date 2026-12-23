@@ -1,7 +1,7 @@
 export const TOOL_DEFINITIONS = [
   {
     name: 'create_timestamp',
-    description: 'Creates a verifiable Bitcoin timestamp for a SHA-256 hash using the OpenTimestamps protocol. Submits the hash to four public OTS calendars (alice.btc, bob.btc, finney, catallaxy) and stores a pending proof locally. Returns a stamp ID to track confirmation status. Confirmation typically takes ~60 minutes but can take several hours during network congestion.',
+    description: 'Creates a verifiable Bitcoin timestamp for a SHA-256 hash using the OpenTimestamps protocol. Submits the hash to the public OpenTimestamps aggregators (four by default; at least two must answer) and stores a pending proof locally. Returns a stamp ID to track confirmation status. calendars lists the known calendars the stored proof is waiting for, which are the ones behind the aggregators, and other_calendars counts any other it names. Confirmation typically takes ~60 minutes but can take several hours during network congestion.',
     inputSchema: {
       type: 'object' as const,
       properties: { hash: { type: 'string', description: 'SHA-256 hex digest (64 chars)' } },
@@ -16,7 +16,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'upgrade_timestamp',
-    description: 'Attempts to upgrade a pending OpenTimestamps proof by fetching the latest merkle tree from the calendars. If Bitcoin has included the timestamp, the proof becomes confirmed and the bitcoin_block is recorded. Safe to call repeatedly — if not yet confirmed, it schedules the next retry automatically.',
+    description: 'Attempts to upgrade a pending OpenTimestamps proof by fetching the latest merkle tree from the calendars. If Bitcoin has included the timestamp, the proof becomes confirmed and the bitcoin_block is recorded. Safe to call repeatedly — if not yet confirmed, it schedules the next retry automatically. The error cannot_complete means that retrying cannot help, and details says why.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
@@ -31,7 +31,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'verify_timestamp',
-    description: 'Verifies a timestamp proof against the Bitcoin blockchain via an Esplora API. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
+    description: 'Verifies a timestamp proof against the Bitcoin blockchain: the block is read from blockstream.info and its hash must be the one mempool.space reports for that height. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
@@ -46,7 +46,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'verify_external_proof',
-    description: 'Verifies an external OpenTimestamps .ots file against its covered local file. Both paths must pass the configured directory whitelist; the covered file uses the preservation size cap and the receipt has a separate 1 MiB cap. It does not read or modify the local stamp store. A confirmed result proves the file hash existed before the reported Bitcoin block; it does NOT prove authorship, content truth, legal validity, or preservation of linked assets.',
+    description: 'Verifies an external OpenTimestamps .ots file against its covered local file. If the server has a list of allowed directories (preserve_whitelist), both files must be inside one of them; without a list, any file the server can read is accepted. The covered file uses the preservation size cap and the receipt has a separate 1 MiB cap. It does not read or modify the local stamp store. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. A confirmed result proves the file hash existed before the reported Bitcoin block; it does NOT prove authorship, content truth, legal validity, or preservation of linked assets.',
     inputSchema: {
       type: 'object' as const,
       properties: {
@@ -64,7 +64,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'inspect_timestamp',
-    description: 'Reads a stored proof file from disk without any network calls. Returns proof metadata including size, number of calendar attestations (pending promises from OTS servers) and Bitcoin attestations. has_bitcoin_attestation reports only what the file claims — it is a structural check, not evidence that Bitcoin backs the claim. Use verify_timestamp, which checks the block header on-chain, before telling a user that a stamp is confirmed.',
+    description: 'Reads a stored proof file from disk without any network calls. Returns proof metadata including size and how many attestations of each kind the file holds: calendar_attestations (pending promises from OTS servers), bitcoin_attestations, litecoin_attestations and unknown_attestations (any other kind, such as Ethereum). A file that cannot be read as a proof is an error (proof_invalid, with the reason in code), as is one over 1 MiB (file_too_large); neither is reported as an empty proof. has_bitcoin_attestation reports only what the file claims — it is a structural check, not evidence that Bitcoin backs the claim. Use verify_timestamp, which checks the block header on-chain, before telling a user that a stamp is confirmed.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
@@ -113,7 +113,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'stamp_file',
-    description: 'Convenience tool that hashes a local file and stamps it on Bitcoin in one step. Computes the SHA-256 of the file, then submits it to four public OTS calendars. The file contents are never sent externally — only the hash is. Returns a stamp ID for tracking confirmation.',
+    description: 'Convenience tool that hashes a local file and stamps it on Bitcoin in one step. Computes the SHA-256 of the file, then submits it to the public OpenTimestamps aggregators. The file contents are never sent externally — only the hash is. Returns a stamp ID for tracking confirmation.',
     inputSchema: {
       type: 'object' as const,
       properties: { path: { type: 'string', description: 'Absolute path to the file to stamp' } },
@@ -128,7 +128,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'watch',
-    description: 'Opens a new terminal window that continuously monitors pending stamps and attempts due upgrades at each interval. Useful for long-running monitoring sessions after stamping. The window remains open so the user can watch confirmation progress in real time. Minimum interval is 15 minutes to avoid hammering OTS calendars.',
+    description: 'Opens a new terminal window that continuously monitors pending stamps and attempts due upgrades at each interval. Useful for long-running monitoring sessions after stamping. The window remains open so the user can watch confirmation progress in real time. Minimum interval is 15 minutes to avoid hammering OTS calendars. Works on macOS and Windows; elsewhere, or if no window opens, it fails with window_not_opened and the command for the user to run.',
     inputSchema: {
       type: 'object' as const,
       properties: {

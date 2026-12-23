@@ -123,6 +123,32 @@ describe('installScheduler — Windows', () => {
   })
 })
 
+describe('installScheduler — what the Windows task runs', () => {
+  /** The program and its arguments in the task, for what `where ots-mcp` prints. */
+  const taskFor = async (where: () => string): Promise<(string | undefined)[]> => {
+    setPlatform('win32' as NodeJS.Platform)
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    let xml = ''
+    vi.mocked(execFileSync).mockImplementation((cmd: any, cmdArgs?: any) => {
+      if (cmd === 'where') return Buffer.from(where())
+      xml = readFileSync(cmdArgs[cmdArgs.indexOf('/xml') + 1], 'utf8')
+      return Buffer.from('')
+    })
+    await installScheduler([])
+    return ['Command', 'Arguments'].map((tag) => new RegExp(`<${tag}>([^]*)</${tag}>`).exec(xml)?.[1])
+  }
+
+  it('the .cmd of npm, not the Unix script `where` lists first, and with no line ending', async () => {
+    const task = await taskFor(() => 'C:\\npm\\ots-mcp\r\nC:\\npm\\ots-mcp.cmd\r\n')
+    expect(task).toEqual(['C:\\npm\\ots-mcp.cmd', 'check-pending'])
+  })
+
+  it('Node with this file when ots-mcp is not in the PATH', async () => {
+    const task = await taskFor(() => { throw new Error('not found') })
+    expect(task).toEqual([process.execPath, `&quot;${process.argv[1]}&quot; check-pending`])
+  })
+})
+
 describe('installScheduler — Linux/macOS', () => {
   beforeEach(() => setPlatform('linux' as NodeJS.Platform))
 

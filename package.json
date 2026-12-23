@@ -13,8 +13,9 @@
   },
   "homepage": "https://github.com/OTSkit/OTSkit-MCP#readme",
   "type": "module",
+  "packageManager": "pnpm@10.34.10",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.12.0"
   },
   "keywords": [
     "otskit",
@@ -33,19 +34,22 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "SECURITY.md"
   ],
   "scripts": {
     "build": "tsup src/index.ts --format esm --clean --external node-sqlite3-wasm",
     "dev": "tsup src/index.ts --format esm --watch",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tests",
     "test": "vitest run",
+    "test:e2e": "vitest run --dir tests/e2e --exclude '**/node_modules/**'",
     "coverage": "vitest run --coverage",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "prepublishOnly": "node scripts/publishable.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "@otskit/client": "^0.7.2",
+    "@otskit/client": "^2.0.0",
     "node-sqlite3-wasm": "0.8.61",
     "zod": "^4.6.5"
   },

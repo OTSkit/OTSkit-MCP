@@ -6,19 +6,15 @@ import { makeRawDb } from '../helpers/db.js'
 import type { DatabaseLike } from '../../src/db/driver.js'
 import { initDb } from '../../src/db/schema.js'
 import type { Config } from '../../src/types.js'
+import { proofOf, pending } from '../helpers/proof.js'
 
-vi.mock('@otskit/client', () => ({
+vi.mock('@otskit/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@otskit/client')>()),
   OpenTimestampsClient: vi.fn().mockImplementation(function() {
     return {
-      stamp: vi.fn().mockResolvedValue(Buffer.from([1, 2, 3])),
+      stamp: vi.fn(async () => proofOf([pending('https://bob.btc.calendar.opentimestamps.org')])),
     }
   }),
-  DEFAULT_CALENDARS: [
-    'https://alice.btc.calendar.opentimestamps.org',
-    'https://bob.btc.calendar.opentimestamps.org',
-    'https://finney.calendar.eternitywall.com',
-    'https://btc.calendar.catallaxy.com',
-  ],
 }))
 
 import { stampFile } from '../../src/tools/stamp-file.js'
@@ -43,7 +39,7 @@ beforeEach(() => {
   initDb(db)
   vi.mocked(OpenTimestampsClient).mockImplementation(function() {
     return {
-      stamp: vi.fn().mockResolvedValue(Buffer.from([1, 2, 3])),
+      stamp: vi.fn(async () => proofOf([pending('https://bob.btc.calendar.opentimestamps.org')])),
       verify: vi.fn(),
     }
   })

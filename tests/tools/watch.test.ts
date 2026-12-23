@@ -26,7 +26,7 @@ vi.mock('../../src/config.js', () => ({
 }))
 
 vi.mock('../../src/tools/upgrade-timestamp.js', () => ({
-  upgradeTimestamp: vi.fn().mockResolvedValue({ status: 'confirmed' }),
+  upgradeTimestamp: vi.fn().mockResolvedValue({ id: 'x', status: 'confirmed', bitcoin_block: 1, bitcoin_time: '' }),
 }))
 
 import { normalizeWatchInterval, watchPending } from '../../src/tools/watch.js'
@@ -64,7 +64,7 @@ describe('watchPending', () => {
   beforeEach(() => {
     mockDb = makeRawDb()
     initDb(mockDb)
-    vi.mocked(upgradeTimestamp).mockResolvedValue({ status: 'confirmed' })
+    vi.mocked(upgradeTimestamp).mockResolvedValue({ id: 'x', status: 'confirmed', bitcoin_block: 1, bitcoin_time: '' })
     vi.useFakeTimers()
   })
 

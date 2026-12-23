@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { fileURLToPath } from 'node:url'
 import { makeRawDb } from '../helpers/db.js'
 import type { DatabaseLike } from '../../src/db/driver.js'
 import { writeFileSync, mkdirSync } from 'fs'
@@ -7,21 +8,16 @@ import { insertStamp } from '../../src/db/stamps.js'
 import { inspectTimestamp } from '../../src/tools/inspect-timestamp.js'
 import type { Config } from '../../src/types.js'
 
-// Default mock: deserialize returns an empty timestamp (no attestations).
-// Individual tests override with mockReturnValueOnce for bitcoin paths.
-vi.mock('@otskit/client', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@otskit/client')>()
-  return {
-    ...actual,
-    DetachedTimestampFile: {
-      deserialize: vi.fn().mockReturnValue({
-        timestamp: {
-          getAttestations: () => [],
-        },
-      }),
-    },
-  }
-})
+const FIXTURE = fileURLToPath(new URL('../fixtures/external-proof/record.json.ots', import.meta.url))
+
+// Hand-written proofs: magic, version 1, sha256 of 32 zero bytes, then the attestations given.
+const MAGIC = '004f70656e54696d657374616d7073000050726f6f6600bf89e2e884e89294'
+const PENDING = '0083dfe30d2ef90c8e0c0b68747470733a2f2f612e62' // https://a.b
+const UNKNOWN = '00010203040506070801aa'
+const litecoin = (height: number) => `0006869a0d73d71b4501${height.toString(16).padStart(2, '0')}`
+const bitcoin = (height: number) => `000588960d73d7190101${height.toString(16).padStart(2, '0')}`
+const proofOf = (...attestations: string[]) =>
+  Buffer.from(MAGIC + '0108' + '00'.repeat(32) + attestations.map((a, i) => (i < attestations.length - 1 ? 'ff' : '') + a).join(''), 'hex')
 
 const MOCK_CONFIG: Config = {
   stamp_enabled: true, preserve_enabled: true, preserve_whitelist: [],
@@ -53,56 +49,98 @@ describe('inspect_timestamp', () => {
     expect(result).toMatchObject({ error: 'proof_missing' })
   })
 
-  it('returns proof metadata without making network calls', () => {
-    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/inspect.ots'
-    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
-    insertStamp(db, { id: 'i-2', hash: 'a'.repeat(64), proof_path: proofPath })
+  it('counts what a real proof holds, kind by kind', () => {
+    insertStamp(db, { id: 'real', hash: 'a'.repeat(64), proof_path: FIXTURE })
 
-    const result = inspectTimestamp({ id: 'i-2' }, db, MOCK_CONFIG)
-
-    expect(result).not.toHaveProperty('error')
-    expect(result).toHaveProperty('id', 'i-2')
-    expect(result).toHaveProperty('hash', 'a'.repeat(64))
-    expect(result).toHaveProperty('status', 'pending')
-    expect(result).toHaveProperty('proof_size_bytes', 3)
-    expect(result).toHaveProperty('calendar_attestations', 0)
-    expect(result).toHaveProperty('bitcoin_attestations', 0)
-    expect(result).toHaveProperty('has_bitcoin_attestation', false)
-  })
-
-  it('extracts bitcoin block height when attestation is present', async () => {
-    const { DetachedTimestampFile } = await import('@otskit/client')
-    vi.mocked(DetachedTimestampFile.deserialize).mockReturnValueOnce({
-      timestamp: {
-        getAttestations: () => [
-          { kind: 'bitcoin', height: 850000 },
-          { kind: 'bitcoin', height: 851000 },
-        ],
-      },
+    expect(inspectTimestamp({ id: 'real' }, db, MOCK_CONFIG)).toEqual({
+      id: 'real',
+      hash: 'a'.repeat(64),
+      status: 'pending',
+      created_at: expect.any(String),
+      proof_exists: true,
+      proof_size_bytes: 1652,
+      calendar_attestations: 4,
+      bitcoin_attestations: 1,
+      litecoin_attestations: 0,
+      unknown_attestations: 0,
+      has_bitcoin_attestation: true,
+      bitcoin_block: 965794,
     })
-
-    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/btc.ots'
-    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
-    insertStamp(db, { id: 'btc-inspect', hash: 'a'.repeat(64), proof_path: proofPath })
-
-    const result = inspectTimestamp({ id: 'btc-inspect' }, db, MOCK_CONFIG)
-
-    expect(result).not.toHaveProperty('error')
-    if (!('error' in result)) {
-      expect(result.bitcoin_attestations).toBe(2)
-      expect(result.has_bitcoin_attestation).toBe(true)
-      expect(result.bitcoin_block).toBe(850000) // Math.min(850000, 851000)
-    }
   })
 
-  it('does not leak the absolute proof_path; exposes proof_exists instead', () => {
-    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/leak.ots'
-    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
-    insertStamp(db, { id: 'i-3', hash: 'a'.repeat(64), proof_path: proofPath })
+  it('counts as calendar attestations only the pending ones', () => {
+    stored('mixed', proofOf(PENDING, UNKNOWN, litecoin(7)))
 
-    const result = inspectTimestamp({ id: 'i-3' }, db, MOCK_CONFIG)
+    expect(inspectTimestamp({ id: 'mixed' }, db, MOCK_CONFIG)).toMatchObject({
+      calendar_attestations: 1,
+      unknown_attestations: 1,
+      litecoin_attestations: 1,
+      bitcoin_attestations: 0,
+      has_bitcoin_attestation: false,
+      bitcoin_block: null,
+    })
+  })
 
-    expect(result).not.toHaveProperty('proof_path')
-    expect(result).toHaveProperty('proof_exists', true)
+  it('reports the lowest of several Bitcoin heights', () => {
+    stored('two', proofOf(bitcoin(7), bitcoin(5)))
+
+    expect(inspectTimestamp({ id: 'two' }, db, MOCK_CONFIG)).toMatchObject({
+      bitcoin_attestations: 2,
+      has_bitcoin_attestation: true,
+      bitcoin_block: 5,
+    })
+  })
+
+  it('says a file that is not a proof cannot be read, instead of counting nothing in it', () => {
+    stored('bad', Uint8Array.of(1, 2, 3))
+
+    expect(inspectTimestamp({ id: 'bad' }, db, MOCK_CONFIG)).toEqual({
+      error: 'proof_invalid',
+      code: 'OTS_TRUNCATED_STREAM',
+      details: 'The stored file could not be read as an .ots proof',
+    })
+  })
+
+  it('does not read a proof file over 1 MiB', () => {
+    stored('big', new Uint8Array(1024 * 1024 + 1))
+
+    expect(inspectTimestamp({ id: 'big' }, db, MOCK_CONFIG)).toEqual({
+      error: 'file_too_large',
+      details: 'proof exceeds 1048576 bytes',
+    })
+  })
+
+  it('reads a proof file of exactly 1 MiB', () => {
+    stored('edge', new Uint8Array(1024 * 1024))
+
+    expect(inspectTimestamp({ id: 'edge' }, db, MOCK_CONFIG)).toMatchObject({ error: 'proof_invalid', code: 'OTS_BAD_MAGIC' })
+  })
+
+  it('never puts the proof path in an error', () => {
+    const gone = '/nonexistent/secret-dir/x.ots'
+    insertStamp(db, { id: 'gone', hash: 'a'.repeat(64), proof_path: gone })
+    const dir = `${process.env.OTS_MCP_DATA_DIR}/proofs`
+    insertStamp(db, { id: 'dir', hash: 'b'.repeat(64), proof_path: dir })
+
+    const missing = inspectTimestamp({ id: 'gone' }, db, MOCK_CONFIG)
+    const notAFile = inspectTimestamp({ id: 'dir' }, db, MOCK_CONFIG)
+
+    expect(missing).toMatchObject({ error: 'proof_missing' })
+    expect(notAFile).toMatchObject({ error: 'storage_error' })
+    expect(JSON.stringify(missing)).not.toContain('secret-dir')
+    expect(JSON.stringify(notAFile)).not.toContain(dir)
+  })
+
+  it('does not expose the proof path of a proof it could read', () => {
+    insertStamp(db, { id: 'ok', hash: 'a'.repeat(64), proof_path: FIXTURE })
+
+    expect(JSON.stringify(inspectTimestamp({ id: 'ok' }, db, MOCK_CONFIG))).not.toContain('external-proof')
   })
 })
+
+function stored(id: string, bytes: Uint8Array): string {
+  const path = `${process.env.OTS_MCP_DATA_DIR}/proofs/${id}.ots`
+  writeFileSync(path, bytes)
+  insertStamp(db, { id, hash: 'a'.repeat(64), proof_path: path })
+  return path
+}

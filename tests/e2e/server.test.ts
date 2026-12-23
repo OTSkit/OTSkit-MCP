@@ -6,9 +6,9 @@
  * con SQLite inicializado desde node-sqlite3-wasm.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { spawn } from 'child_process'
+import { execFileSync, spawn } from 'child_process'
 import type { ChildProcess } from 'child_process'
-import { mkdirSync, rmSync } from 'fs'
+import { mkdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { randomUUID } from 'crypto'
@@ -19,6 +19,7 @@ class McpClient {
   private buf = ''
   private pending = new Map<number, (r: unknown) => void>()
   private nextId = 1
+  readonly noise: string[] = []
 
   constructor(private proc: ChildProcess) {
     proc.stdout!.on('data', (chunk: Buffer) => {
@@ -33,7 +34,10 @@ class McpClient {
             this.pending.get(msg.id)!(msg)
             this.pending.delete(msg.id)
           }
-        } catch { /* ignore framing noise */ }
+        } catch {
+          // stdout belongs to the protocol: anything else there breaks a real client.
+          this.noise.push(line)
+        }
       }
     })
   }
@@ -61,7 +65,12 @@ let client: McpClient
 beforeAll(async () => {
   mkdirSync(DATA_DIR, { recursive: true })
 
-  proc = spawn('node', [join(process.cwd(), 'dist/index.js'), 'serve'], {
+  // Started the way a registry client starts it: with the arguments server.json declares.
+  const listing = JSON.parse(readFileSync('server.json', 'utf8')) as {
+    packages: { packageArguments?: { type: string; value: string }[] }[]
+  }
+  const args = (listing.packages[0].packageArguments ?? []).map(a => a.value)
+  proc = spawn('node', [join(process.cwd(), 'dist/index.js'), ...args], {
     env: { ...process.env, OTS_MCP_DATA_DIR: DATA_DIR },
     stdio: ['pipe', 'pipe', 'pipe'],
   })
@@ -77,6 +86,8 @@ beforeAll(async () => {
     clientInfo: { name: 'e2e-test', version: '1.0' },
   })
   expect((init as any).result?.serverInfo?.name).toBe('ots-mcp')
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+  expect((init as any).result?.serverInfo?.version).toBe(version)
   client.notify('notifications/initialized')
 }, 15000)
 
@@ -89,6 +100,10 @@ afterAll(() => {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('MCP server — E2E', () => {
+
+  afterAll(() => {
+    expect(client.noise).toEqual([])
+  })
 
   it('tools/list devuelve las 9 herramientas esperadas', async () => {
     const res = await client.request('tools/list', {})
@@ -138,14 +153,36 @@ describe('MCP server — E2E', () => {
     expect(body.error).toBe('invalid_hash')
   }, 10000)
 
-  it('herramienta desconocida devuelve error unknown_tool', async () => {
+  it('herramienta desconocida devuelve un error de protocolo y el servidor sigue atendiendo', async () => {
     const res = await client.request('tools/call', {
       name: 'herramienta_que_no_existe',
       arguments: {},
     })
-    const text = ((res as any).result?.content?.[0]?.text ?? '') as string
-    const body = JSON.parse(text)
-    expect(body.error).toBe('unknown_tool')
+    expect(res).not.toHaveProperty('result')
+    expect((res as any).error).toMatchObject({
+      code: -32602,
+      message: expect.stringContaining('herramienta_que_no_existe'),
+      data: { error: 'unknown_tool', tool: 'herramienta_que_no_existe' },
+    })
+    const after = await client.request('tools/list', {})
+    expect((after as any).result?.tools).toHaveLength(9)
   }, 10000)
 
+})
+
+// Writes a task in the system, so only where the machine is thrown away afterwards.
+describe.runIf(process.platform === 'win32' && process.env.CI)('scheduler — the Task Scheduler of Windows', () => {
+  const scheduler = (action: string) =>
+    execFileSync('node', [join(process.cwd(), 'dist/index.js'), 'scheduler', action], { encoding: 'utf8' })
+
+  afterAll(() => { scheduler('remove') })
+
+  it('accepts the task, and the task runs to its end without an error', async () => {
+    scheduler('install')
+    execFileSync('schtasks', ['/run', '/tn', 'ots-mcp-check-pending'])
+    const info = () => execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      '$i = Get-ScheduledTask ots-mcp-check-pending | Get-ScheduledTaskInfo; "$($i.LastTaskResult)"'], { encoding: 'utf8' }).trim()
+    // 267009: still running; 267011: it has not run yet.
+    await expect.poll(info, { timeout: 60_000, interval: 1000 }).toBe('0')
+  }, 90_000)
 })

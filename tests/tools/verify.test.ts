@@ -6,11 +6,15 @@ import { initDb } from '../../src/db/schema.js'
 import { insertStamp, getStamp, updateStampStatus } from '../../src/db/stamps.js'
 import { verifyTimestamp } from '../../src/tools/verify-timestamp.js'
 import type { Config } from '../../src/types.js'
+import type { VerificationResult } from '@otskit/client'
+import { proofOf, pending } from '../helpers/proof.js'
 
-// Mocks use the real @otskit/client VerificationResult union (discriminated on `status`).
-const mockVerify = vi.fn().mockResolvedValue({ status: 'pending', reason: 'No Bitcoin attestation found — timestamp not yet confirmed' })
+// Typed with the client's own result type: a change of shape there fails `pnpm typecheck` here.
+const mockVerify = vi.fn<(proof: Uint8Array, hash?: string) => Promise<VerificationResult>>()
+  .mockResolvedValue({ status: 'pending', code: 'OTS_CLIENT_NOT_CONFIRMED_YET', reason: 'Not confirmed yet' })
 
-vi.mock('@otskit/client', () => ({
+vi.mock('@otskit/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@otskit/client')>()),
   OpenTimestampsClient: vi.fn().mockImplementation(function() {
     return {
       verify: mockVerify,
@@ -44,16 +48,17 @@ describe('verify', () => {
 
   it('returns pending when no bitcoin attestation', async () => {
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/v.ots'
-    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    // Stamped by 0.10, which sent to the calendars themselves; today's config names aggregators.
+    writeFileSync(proofPath, proofOf([pending('https://alice.btc.calendar.opentimestamps.org'), pending('https://bob.btc.calendar.opentimestamps.org')]))
     insertStamp(db, { id: 'v-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
-    const result = await verifyTimestamp({ id: 'v-id' }, db, MOCK_CONFIG)
-    expect(result).toHaveProperty('status', 'pending')
-    expect(result).toHaveProperty('hash', 'a'.repeat(64))
+    const config = { ...MOCK_CONFIG, calendars: ['https://a.pool.opentimestamps.org', 'https://b.pool.opentimestamps.org'] }
+    const result = await verifyTimestamp({ id: 'v-id' }, db, config)
+    expect(result).toEqual({ status: 'pending', hash: 'a'.repeat(64), calendars: ['https://alice.btc.calendar.opentimestamps.org', 'https://bob.btc.calendar.opentimestamps.org'], other_calendars: 0 })
   })
 
   it('updates DB to confirmed when bitcoin verification succeeds', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 952440, blockTime: 1748476800 })
+    mockVerify.mockResolvedValueOnce({ status: 'verified', blockHeight: 952440, blockTime: 1748476800, blockHash: '00'.repeat(32) })
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/c.ots'
     writeFileSync(proofPath, Buffer.from([1, 2, 3]))
@@ -70,19 +75,33 @@ describe('verify', () => {
   })
 
   it('returns invalid when the cryptographic verification fails', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'invalid', reason: 'File hash does not match proof' })
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'File hash does not match proof' })
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/i.ots'
     writeFileSync(proofPath, Buffer.from([1, 2, 3]))
     insertStamp(db, { id: 'i-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
     const result = await verifyTimestamp({ id: 'i-id' }, db, MOCK_CONFIG)
-    expect(result).toMatchObject({ status: 'invalid', hash: 'a'.repeat(64), reason: 'File hash does not match proof' })
+    expect(result).toEqual({ status: 'invalid', hash: 'a'.repeat(64), code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'The file is not the one that was stamped: its hash does not match the proof' })
     expect(getStamp(db, 'i-id')?.status).not.toBe('confirmed')
   })
 
+  // Whether a calendar can still complete it is for upgrade_timestamp to find out and to settle.
+  it('leaves a pending stamp pending when no Bitcoin attestation matches its block', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH', reason: 'No attestation matches its block' })
+
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/early.ots'
+    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    insertStamp(db, { id: 'early-id', hash: 'a'.repeat(64), proof_path: proofPath })
+
+    const result = await verifyTimestamp({ id: 'early-id' }, db, MOCK_CONFIG)
+
+    expect(result).toMatchObject({ status: 'invalid', code: 'OTS_CLIENT_ATTESTATION_MISMATCH' })
+    expect(getStamp(db, 'early-id')?.status).toBe('pending')
+  })
+
   it('downgrades an already confirmed stamp when the chain contradicts it', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'invalid', reason: 'File hash does not match proof' })
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_FILE_HASH_MISMATCH', reason: 'File hash does not match proof' })
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/was-confirmed.ots'
     writeFileSync(proofPath, Buffer.from([1, 2, 3]))
@@ -100,22 +119,49 @@ describe('verify', () => {
     expect(result).toMatchObject({ status: 'invalid' })
     const record = getStamp(db, 'dg-id')
     expect(record?.status).toBe('failed')
-    expect(record?.last_error).toBe('File hash does not match proof')
+    expect(record?.last_error).toBe('The file is not the one that was stamped: its hash does not match the proof')
   })
 
-  it('returns network_error when the explorer is unreachable', async () => {
-    mockVerify.mockResolvedValueOnce({ status: 'network_error', reason: 'Could not reach Bitcoin blockchain' })
+  it('says indeterminate, with the code, when Bitcoin could not be asked', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'indeterminate', code: 'OTS_CLIENT_TIMEOUT', reason: 'Could not check Bitcoin block 850000: no answer' })
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/n.ots'
     writeFileSync(proofPath, Buffer.from([1, 2, 3]))
     insertStamp(db, { id: 'n-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
     const result = await verifyTimestamp({ id: 'n-id' }, db, MOCK_CONFIG)
-    expect(result).toMatchObject({ status: 'network_error', hash: 'a'.repeat(64) })
-    expect(getStamp(db, 'n-id')?.status).not.toBe('confirmed')
+    expect(result).toEqual({
+      status: 'indeterminate', hash: 'a'.repeat(64), code: 'OTS_CLIENT_TIMEOUT',
+      reason: 'The server did not answer in time',
+    })
+    expect(getStamp(db, 'n-id')?.status).toBe('pending')
   })
 
-  it('returns network_error when verify throws', async () => {
+  // A weak hash is not a network problem: the code tells the agent that asking again is useless.
+  it('does not dress up a proof it will not judge as a network failure', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'indeterminate', code: 'OTS_CLIENT_WEAK_HASH', reason: 'SHA-1 is not accepted' })
+
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/w.ots'
+    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    insertStamp(db, { id: 'w-id', hash: 'a'.repeat(64), proof_path: proofPath })
+
+    expect(await verifyTimestamp({ id: 'w-id' }, db, MOCK_CONFIG)).toMatchObject({ status: 'indeterminate', code: 'OTS_CLIENT_WEAK_HASH' })
+  })
+
+  // The words of a parser or an explorer can be a stranger's, and list_pending gives last_error.
+  it('keeps the words of an invalid proof out of the answer and out of last_error', async () => {
+    mockVerify.mockResolvedValueOnce({ status: 'invalid', code: 'OTS_CLIENT_INVALID_PROOF', reason: 'operation f049474e4f5245 repeated in the same node' })
+
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/x.ots'
+    writeFileSync(proofPath, Buffer.from([1, 2, 3]))
+    insertStamp(db, { id: 'x-id', hash: 'a'.repeat(64), proof_path: proofPath })
+
+    const reason = 'The bytes are not a readable .ots proof'
+    expect(await verifyTimestamp({ id: 'x-id' }, db, MOCK_CONFIG)).toMatchObject({ status: 'invalid', code: 'OTS_CLIENT_INVALID_PROOF', reason })
+    expect(getStamp(db, 'x-id')).toMatchObject({ status: 'failed', last_error: reason })
+  })
+
+  it('reports a verification that broke as an error, not as a verdict', async () => {
     mockVerify.mockRejectedValueOnce(new Error('socket hang up'))
 
     const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/t.ots'
@@ -123,7 +169,8 @@ describe('verify', () => {
     insertStamp(db, { id: 't-id', hash: 'a'.repeat(64), proof_path: proofPath })
 
     const result = await verifyTimestamp({ id: 't-id' }, db, MOCK_CONFIG)
-    expect(result).toMatchObject({ status: 'network_error', hash: 'a'.repeat(64) })
+    expect(result).toEqual({ error: 'verify_failed', details: 'Unexpected failure' })
+    expect(getStamp(db, 't-id')?.status).toBe('pending')
   })
 
   it('returns storage_error when the stamp record has no proof_path', async () => {
@@ -138,6 +185,19 @@ describe('verify', () => {
     insertStamp(db, { id: 'del-id', hash: 'a'.repeat(64), proof_path: '/nonexistent/deleted.ots' })
 
     const result = await verifyTimestamp({ id: 'del-id' }, db, MOCK_CONFIG)
-    expect(result).toMatchObject({ error: 'storage_error' })
+    expect(result).toEqual({ error: 'storage_error', details: 'The proof file is no longer on disk' })
+  })
+
+  it('does not read a stored proof of more than 1 MiB, and gives no verdict', async () => {
+    const proofPath = process.env.OTS_MCP_DATA_DIR + '/proofs/huge.ots'
+    writeFileSync(proofPath, Buffer.alloc(1024 * 1024 + 1))
+    insertStamp(db, { id: 'huge', hash: 'a'.repeat(64), proof_path: proofPath })
+    mockVerify.mockClear()
+
+    const result = await verifyTimestamp({ id: 'huge' }, db, MOCK_CONFIG)
+
+    expect(result).toEqual({ error: 'file_too_large', details: 'proof exceeds 1048576 bytes' })
+    expect(mockVerify).not.toHaveBeenCalled()
+    expect(getStamp(db, 'huge')?.status).toBe('pending')
   })
 })
