@@ -361,7 +361,7 @@ packages:
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
 
   '@otskit/client@file:otskit-client-0.7.2.tgz':
-    resolution: {integrity: sha512-3tyocjfwDYPnkeLkYNWjfypol9ZTMJEVUA7GFKXzx96lj08SerHyn4jS3CPz/kXX7Kw8rkjD7cSilmvAKTJJHA==, tarball: file:otskit-client-0.7.2.tgz}
+    resolution: {integrity: sha512-VhfoKyufwOy14URw6YqKUzv+T7Dj6xw1dcMHBCGnKCj8Cwkk23bSAqGLZoZGFLJNN7TD0SiVFdnMmtXS2bJZTw==, tarball: file:otskit-client-0.7.2.tgz}
     version: 0.7.2
     engines: {node: '>=22.12.0'}
 
