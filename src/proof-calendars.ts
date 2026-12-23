@@ -29,5 +29,5 @@ export function proofCalendars(proof: Uint8Array): ProofCalendars {
     if (calendar) known.add(calendar)
     else others.add(attestation.uri)
   }
-  return { calendars: [...known].sort(), other_calendars: others.size }
+  return { calendars: [...known].sort((a, b) => a.localeCompare(b)), other_calendars: others.size }
 }
