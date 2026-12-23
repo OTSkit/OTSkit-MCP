@@ -32,6 +32,11 @@ describe('tool definitions', () => {
     expect(t.annotations?.openWorldHint).toBe(true)
   })
 
+  it('verify_external_proof says that with no list of directories any file is accepted', () => {
+    const t = TOOL_DEFINITIONS.find(t => t.name === 'verify_external_proof')!
+    expect(t.description).toContain('without a list, any file the server can read is accepted')
+  })
+
   it('upgrade_timestamp is not read-only, idempotent, open-world', () => {
     const t = TOOL_DEFINITIONS.find(t => t.name === 'upgrade_timestamp')!
     expect(t.annotations?.readOnlyHint).toBe(false)
