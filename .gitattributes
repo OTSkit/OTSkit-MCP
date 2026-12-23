@@ -1,2 +1,5 @@
+# The same line endings everywhere: Git for Windows would turn them into CRLF, and there are
+# tests that read these files and hash one of them.
+* text=auto eol=lf
 # Proofs are bytes: no line-ending conversion on checkout.
 *.ots binary

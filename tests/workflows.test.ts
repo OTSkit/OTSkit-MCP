@@ -112,6 +112,12 @@ describe('GitHub workflows', () => {
       expect(jobs.build).toMatch(/uses: actions\/upload-artifact@[\s\S]*\n {10}name: dist$/m)
     })
 
+    it('waits for the tests on Windows, through the build', () => {
+      expect(jobs.build).toMatch(/^ {4}needs: test$/m)
+      expect(jobs.test).toMatch(/^ {10}- os: windows-latest$/m)
+      expect(jobs.test).not.toMatch(/continue-on-error/)
+    })
+
     it('waits for the build and for the coverage thresholds', () => {
       const needs = /^ {4}needs: \[(.+)\]$/m.exec(job)?.[1]?.split(', ')
       expect(needs).toEqual(['build', 'coverage'])
