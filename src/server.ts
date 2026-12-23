@@ -58,7 +58,7 @@ export async function runServer(): Promise<void> {
         case 'list_pending':      result = listPending(parse(ListInput, args), getDb(), config); break
         case 'hash_file':         result = await hashFileTool(parse(PathInput, args), config); break
         case 'stamp_file':        result = await stampFile(parse(PathInput, args), getDb(), config); break
-        case 'watch':             result = openWatchWindow(parse(WatchInput, args).interval_minutes); break
+        case 'watch':             result = await openWatchWindow(parse(WatchInput, args).interval_minutes); break
         /* c8 ignore next */
         default: throw new Error(`${name} is listed but has no handler`)
       }

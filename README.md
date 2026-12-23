@@ -68,7 +68,7 @@ Each command writes the MCP entry into the agent's config file, makes a `.bak` b
 | `verify_external_proof` | Verify a local file against its external `.ots` proof, without changing the local stamp store |
 | `inspect_timestamp` | Inspect a stored proof file without network calls |
 | `list_pending` | List stamps with status, retry count, and filters |
-| `watch` | Open a terminal window monitoring pending stamps and attempting due upgrades |
+| `watch` | Open a terminal window monitoring pending stamps and attempting due upgrades (macOS and Windows; elsewhere it answers with the command to run) |
 | `hash_file` | Compute the SHA-256 of a local file and return it as a 64-char hex string (no network calls) |
 | `stamp_file` | Compute SHA-256 of a local file and stamp it on Bitcoin in one step |
 

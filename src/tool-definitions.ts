@@ -128,7 +128,7 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'watch',
-    description: 'Opens a new terminal window that continuously monitors pending stamps and attempts due upgrades at each interval. Useful for long-running monitoring sessions after stamping. The window remains open so the user can watch confirmation progress in real time. Minimum interval is 15 minutes to avoid hammering OTS calendars.',
+    description: 'Opens a new terminal window that continuously monitors pending stamps and attempts due upgrades at each interval. Useful for long-running monitoring sessions after stamping. The window remains open so the user can watch confirmation progress in real time. Minimum interval is 15 minutes to avoid hammering OTS calendars. Works on macOS and Windows; elsewhere, or if no window opens, it fails with window_not_opened and the command for the user to run.',
     inputSchema: {
       type: 'object' as const,
       properties: {
