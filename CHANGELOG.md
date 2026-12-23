@@ -1,3 +1,24 @@
+# [0.11.0](https://github.com/OTSkit/OTSkit-MCP/compare/v0.10.1...v0.11.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* a call to a tool that does not exist is answered with a protocol error ([3ee1218](https://github.com/OTSkit/OTSkit-MCP/commit/3ee1218f9555b8874053b2ec572ec627ccfd080f))
+* a proof whose Bitcoin attestation does not match is asked again while it names a calendar ([286f89d](https://github.com/OTSkit/OTSkit-MCP/commit/286f89d5165a95b5753904fe64faa3313da86004))
+* calendars says which calendars the proof names, not the configured ones ([4b36413](https://github.com/OTSkit/OTSkit-MCP/commit/4b36413e0c49744b919fe91d9e8903cd25a136e0))
+* inspect_timestamp counts each kind of attestation and says when it cannot read the proof ([1abe945](https://github.com/OTSkit/OTSkit-MCP/commit/1abe945bcd9b226699180b5337563268c93c6aa8))
+* the registry listing starts the server with serve, and the server announces its own version ([f2f7b24](https://github.com/OTSkit/OTSkit-MCP/commit/f2f7b2462070f437a3cc497caac73b2e290a7fec))
+* the text of an error is ours, not that of a calendar, an explorer or a proof ([68f937f](https://github.com/OTSkit/OTSkit-MCP/commit/68f937f57432c9ab3b2d69d27836f44c22e930df))
+* the Windows scheduled task runs a program that Windows can run ([759c547](https://github.com/OTSkit/OTSkit-MCP/commit/759c547f6ebd3e2aaf315a05e5e9a5d713467738))
+* upgrade_timestamp and verify_timestamp read the stored proof within 1 MiB, and stop asking about one too costly to read ([312db85](https://github.com/OTSkit/OTSkit-MCP/commit/312db8522ecc7deb67c836a7585af6e52b0f8d57))
+* verify_external_proof tells the agent when its directories are not limited ([bf662fc](https://github.com/OTSkit/OTSkit-MCP/commit/bf662fc1064bb3a66dd10fc33847be6802c87cce))
+* watch opens its window on macOS, and says so when none opens ([0638849](https://github.com/OTSkit/OTSkit-MCP/commit/0638849d8b1fdd92bc604f53ee1291b4829ea32a))
+
+
+### Features
+
+* work with @otskit/client 2.0, keep saved restrictions, and say when there is no verdict ([d391a18](https://github.com/OTSkit/OTSkit-MCP/commit/d391a18f4257fbe83ffdbe8e61ac949902dfa9d6))
+
 ## [0.10.1](https://github.com/OTSkit/OTSkit-MCP/compare/v0.10.0...v0.10.1) (2026-10-14)
 
 

@@ -1,7 +1,7 @@
 {
   "name": "@otskit/mcp",
   "mcpName": "io.github.AlexAlves87/otskit-mcp",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "license": "MIT",
   "publishConfig": {
     "provenance": true
