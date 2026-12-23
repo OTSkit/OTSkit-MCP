@@ -19,8 +19,6 @@ Exposes a set of tools to any MCP-compatible agent so it can timestamp documents
 
 > This is an independent implementation of the OpenTimestamps protocol. It is not affiliated with, endorsed by, or maintained by the OpenTimestamps project.
 
-Paid help with integration is available: [alex@alexalves87.dev](mailto:alex@alexalves87.dev?subject=OTSkit%20integration).
-
 <a href="https://glama.ai/mcp/servers/@OTSkit/OTSkit-MCP">
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@OTSkit/OTSkit-MCP/badge" alt="OTSkit MCP server on Glama — security, license and quality rating plus download count" />
 </a>
@@ -173,3 +171,7 @@ pnpm test        # run tests
 - `node-sqlite3-wasm` - local database (pure WASM, no native compilation)
 
 Requires Node.js >= 22.12.
+
+## Support
+
+For bug reports and questions, open a [GitHub issue](https://github.com/OTSkit/OTSkit-MCP/issues). For commercial support or integration consulting, contact [alex@alexalves87.dev](mailto:alex@alexalves87.dev?subject=OTSkit%20integration).
