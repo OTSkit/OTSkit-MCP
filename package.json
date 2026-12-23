@@ -49,7 +49,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "@otskit/client": "file:otskit-client-0.7.2.tgz",
+    "@otskit/client": "^2.0.0",
     "node-sqlite3-wasm": "0.8.61",
     "zod": "^4.6.5"
   },
@@ -61,8 +61,7 @@
       "hono": "4.13.16",
       "undici@^6.0.0": "6.29.1",
       "undici@^7.0.0": "7.30.1",
-      "postcss": "8.5.32",
-      "@otskit/core": "file:otskit-core-0.2.0.tgz"
+      "postcss": "8.5.32"
     }
   },
   "devDependencies": {

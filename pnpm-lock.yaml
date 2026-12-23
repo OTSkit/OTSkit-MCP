@@ -9,7 +9,6 @@ overrides:
   undici@^6.0.0: 6.29.1
   undici@^7.0.0: 7.30.1
   postcss: 8.5.32
-  '@otskit/core': file:otskit-core-0.2.0.tgz
 
 importers:
 
@@ -19,8 +18,8 @@ importers:
         specifier: ^1.32.1
         version: 1.32.2(zod@4.6.7)
       '@otskit/client':
-        specifier: file:otskit-client-0.7.2.tgz
-        version: file:otskit-client-0.7.2.tgz
+        specifier: ^2.0.0
+        version: 2.0.0
       node-sqlite3-wasm:
         specifier: 0.8.61
         version: 0.8.61
@@ -360,14 +359,12 @@ packages:
   '@octokit/types@18.0.0':
     resolution: {integrity: sha512-l6bAF43PNxkJp6g+W4PjoUSSkxHomXw2nOum5CTftJz1NlV3vu93NImgOYtLf6CbBUb5j+fiuzW0PPQ5JTSvZA==}
 
-  '@otskit/client@file:otskit-client-0.7.2.tgz':
-    resolution: {integrity: sha512-VhfoKyufwOy14URw6YqKUzv+T7Dj6xw1dcMHBCGnKCj8Cwkk23bSAqGLZoZGFLJNN7TD0SiVFdnMmtXS2bJZTw==, tarball: file:otskit-client-0.7.2.tgz}
-    version: 0.7.2
+  '@otskit/client@2.0.0':
+    resolution: {integrity: sha512-M7JwiAMmEatQ8H4j91br3s8zMoWomC9f1m47IvzTEGs4xhuhrnjES/1mrY8aIMPB3QoV1yBdNpCugXwyz5W0Ww==}
     engines: {node: '>=22.12.0'}
 
-  '@otskit/core@file:otskit-core-0.2.0.tgz':
-    resolution: {integrity: sha512-BbwHXhS8Igp19/o1EYJP2JVYL5hCdwTvcf6v/HGjyJFreK9ACxZwFSvdM1fxYfSKaZN/uygsZMippT0hAXVycQ==, tarball: file:otskit-core-0.2.0.tgz}
-    version: 0.2.0
+  '@otskit/core@1.0.0':
+    resolution: {integrity: sha512-DYz7OY8NIHIgnxLHG3j4zSRBG9hUPJ5vNIuQWyScyH8IKlsZS6Dg4B/iWYdBkUdMMEgVxIGQv/Jz76CSt0oK+Q==}
     engines: {node: '>=22.12.0'}
 
   '@oxc-project/types@0.160.0':
@@ -2889,11 +2886,11 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 29.0.1
 
-  '@otskit/client@file:otskit-client-0.7.2.tgz':
+  '@otskit/client@2.0.0':
     dependencies:
-      '@otskit/core': file:otskit-core-0.2.0.tgz
+      '@otskit/core': 1.0.0
 
-  '@otskit/core@file:otskit-core-0.2.0.tgz': {}
+  '@otskit/core@1.0.0': {}
 
   '@oxc-project/types@0.160.0': {}
 
