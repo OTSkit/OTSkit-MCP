@@ -6,7 +6,7 @@
  * con SQLite inicializado desde node-sqlite3-wasm.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { spawn } from 'child_process'
+import { execFileSync, spawn } from 'child_process'
 import type { ChildProcess } from 'child_process'
 import { mkdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
@@ -168,4 +168,21 @@ describe('MCP server — E2E', () => {
     expect((after as any).result?.tools).toHaveLength(9)
   }, 10000)
 
+})
+
+// Writes a task in the system, so only where the machine is thrown away afterwards.
+describe.runIf(process.platform === 'win32' && process.env.CI)('scheduler — the Task Scheduler of Windows', () => {
+  const scheduler = (action: string) =>
+    execFileSync('node', [join(process.cwd(), 'dist/index.js'), 'scheduler', action], { encoding: 'utf8' })
+
+  afterAll(() => { scheduler('remove') })
+
+  it('accepts the task, and the task runs to its end without an error', async () => {
+    scheduler('install')
+    execFileSync('schtasks', ['/run', '/tn', 'ots-mcp-check-pending'])
+    const info = () => execFileSync('powershell.exe', ['-NoProfile', '-Command',
+      '$i = Get-ScheduledTask ots-mcp-check-pending | Get-ScheduledTaskInfo; "$($i.LastTaskResult)"'], { encoding: 'utf8' }).trim()
+    // 267009: still running; 267011: it has not run yet.
+    await expect.poll(info, { timeout: 60_000, interval: 1000 }).toBe('0')
+  }, 90_000)
 })

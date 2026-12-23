@@ -6,11 +6,12 @@ import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 
 export function which(cmd: string): string | null {
+  const windows = process.platform === 'win32'
   try {
-    const out = execFileSync(
-      process.platform === 'win32' ? 'where' : 'which', [cmd]
-    ).toString().trim()
-    return out.split('\n')[0] ?? null
+    const found = execFileSync(windows ? 'where' : 'which', [cmd]).toString().split(/\r?\n/).filter(Boolean)
+    // npm leaves three files on Windows, and `where` lists first the one with no extension: a
+    // script for a Unix shell, which Windows cannot run.
+    return (windows ? found.find(path => /\.(exe|cmd|bat)$/i.test(path)) : found[0]) ?? null
   } catch {
     return null
   }
