@@ -3,6 +3,9 @@
   "mcpName": "io.github.AlexAlves87/otskit-mcp",
   "version": "0.10.1",
   "license": "MIT",
+  "publishConfig": {
+    "provenance": true
+  },
   "description": "OpenTimestamps MCP server — stamp, upgrade, verify via AI agents",
   "repository": {
     "type": "git",
@@ -55,10 +58,10 @@
       "esbuild"
     ],
     "overrides": {
-      "hono": "4.13.13",
-      "undici@^6.0.0": "6.29.0",
-      "undici@^7.0.0": "7.30.0",
-      "postcss": "8.5.30",
+      "hono": "4.13.16",
+      "undici@^6.0.0": "6.29.1",
+      "undici@^7.0.0": "7.30.1",
+      "postcss": "8.5.32",
       "@otskit/core": "file:otskit-core-0.2.0.tgz"
     }
   },
@@ -70,12 +73,12 @@
     "@semantic-release/github": "^12.0.8",
     "@semantic-release/npm": "^13.2.0",
     "@semantic-release/release-notes-generator": "^14.0.0",
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^4.1.9",
     "semantic-release": "^25.0.3",
     "tsup": "^9.0.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.0",
+    "vite": "^8.4.0",
     "vitest": "^4.1.9"
   }
 }
