@@ -11,6 +11,14 @@ updates:
         update-types:
           - "version-update:semver-minor"
           - "version-update:semver-patch"
+    # One pull request a week with every minor and patch update.
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
     open-pull-requests-limit: 5
 
   - package-ecosystem: github-actions
