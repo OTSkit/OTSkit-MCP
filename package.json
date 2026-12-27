@@ -1,6 +1,6 @@
 {
   "name": "@otskit/mcp",
-  "mcpName": "io.github.AlexAlves87/otskit-mcp",
+  "mcpName": "io.github.OTSkit/otskit-mcp",
   "version": "0.11.0",
   "license": "MIT",
   "publishConfig": {

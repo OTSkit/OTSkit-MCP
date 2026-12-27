@@ -38,6 +38,13 @@ describe('package — publishing', () => {
     expect(scripts.prepublishOnly).toBe('node scripts/publishable.mjs')
   })
 
+  it('has the same name in both files, under the namespace the workflow may publish to', () => {
+    const { mcpName } = JSON.parse(readFileSync('package.json', 'utf8')) as { mcpName: string }
+    const { name } = JSON.parse(readFileSync('server.json', 'utf8')) as { name: string }
+    expect(mcpName).toBe(name)
+    expect(name).toMatch(/^io\.github\.OTSkit\//)
+  })
+
   it('asks for the Node that @otskit/client asks for', () => {
     const own = JSON.parse(readFileSync('package.json', 'utf8')) as { engines: { node: string } }
     const client = JSON.parse(readFileSync('node_modules/@otskit/client/package.json', 'utf8')) as { engines: { node: string } }
