@@ -139,6 +139,28 @@ describe('GitHub workflows', () => {
     })
   })
 
+  describe('the job that publishes to the MCP registry', () => {
+    const job = jobsByName(workflows.find((w) => w.name === 'ci.yml')?.text ?? '').registry ?? ''
+
+    it('waits for the npm release and reads the server.json of that release', () => {
+      expect(job).toMatch(/^ {4}needs: release$/m)
+      expect(job).toMatch(/^ {10}ref: main$/m)
+      expect(job).toMatch(/^ {10}fetch-depth: 0$/m)
+      expect(job.indexOf('git describe --tags')).toBeGreaterThan(0)
+      expect(job.indexOf('git describe --tags')).toBeLessThan(job.indexOf('mcp-publisher publish'))
+    })
+
+    it('checks the publisher against a pinned checksum before unpacking it', () => {
+      expect(job).toMatch(/^ {6}MCP_PUBLISHER_SHA256: [0-9a-f]{64}$/m)
+      expect(job.indexOf('sha256sum --check')).toBeGreaterThan(0)
+      expect(job.indexOf('sha256sum --check')).toBeLessThan(job.indexOf('tar xzf'))
+    })
+
+    it('can be repeated for a version that is already listed', () => {
+      expect(job).toMatch(/^ {6}- run: \.\/mcp-publisher publish --skip-existing$/m)
+    })
+  })
+
   describe('pnpm', () => {
     const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
       packageManager?: string
