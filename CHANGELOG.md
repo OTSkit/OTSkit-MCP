@@ -1,3 +1,10 @@
+## [0.11.1](https://github.com/OTSkit/OTSkit-MCP/compare/v0.11.0...v0.11.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* publish every release to the MCP registry ([#76](https://github.com/OTSkit/OTSkit-MCP/issues/76)) ([4788d4e](https://github.com/OTSkit/OTSkit-MCP/commit/4788d4ed3f5b699fcad36b3629f3cc5de8cf7f70))
+
 # [0.11.0](https://github.com/OTSkit/OTSkit-MCP/compare/v0.10.1...v0.11.0) (2026-12-23)
 
 
