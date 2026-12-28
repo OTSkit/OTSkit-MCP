@@ -49,7 +49,7 @@ describe('hash_file tool', () => {
   })
 
   it('returns invalid_path for a missing file', async () => {
-    const result = await hashFileTool({ path: '/ruta/que/no/existe/fichero.txt' }, { ...BASE_CONFIG, preserve_whitelist: [] })
+    const result = await hashFileTool({ path: '/path/that/does/not/exist/file.txt' }, { ...BASE_CONFIG, preserve_whitelist: [] })
     expect(result).toMatchObject({ error: 'invalid_path' })
   })
 

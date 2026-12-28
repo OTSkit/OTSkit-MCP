@@ -11,13 +11,13 @@ const rows = db.all(`
   ORDER BY created_at ASC
 `)
 
-console.log(`Total no confirmados: ${rows.length}`)
+console.log(`Total not confirmed: ${rows.length}`)
 for (const r of rows) {
   const age = Math.round((Date.now() - new Date(r.created_at).getTime()) / 3600000)
-  console.log(`\n[${r.status}] ${r.id.slice(0,8)} — ${age}h antigüedad`)
-  console.log(`  intentos: ${r.attempt_count} | último: ${r.last_attempt_at ?? 'nunca'}`)
+  console.log(`\n[${r.status}] ${r.id.slice(0,8)} — ${age}h old`)
+  console.log(`  attempts: ${r.attempt_count} | last: ${r.last_attempt_at ?? 'never'}`)
   if (r.last_error) console.log(`  ERROR: ${r.last_error}`)
-  console.log(`  próximo retry: ${r.next_retry_at ?? 'no programado'}`)
+  console.log(`  next retry: ${r.next_retry_at ?? 'not scheduled'}`)
 }
 
 db.close()

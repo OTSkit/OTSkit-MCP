@@ -20,19 +20,19 @@ export function setupClaudeCode(): void {
     try {
       config = JSON.parse(readFileSync(configPath, 'utf8'))
     } catch {
-      process.stderr.write(`  Aviso: no se pudo parsear la config existente, se creará nueva.\n`)
+      process.stderr.write(`  Warning: the existing config could not be parsed; a new one will be written.\n`)
     }
 
     const existing = (config.mcpServers ?? {}) as Record<string, unknown>
     if ('otskit' in existing) {
-      process.stdout.write(`  ots-mcp ya está configurado en ${configPath}\n`)
-      process.stdout.write(`  No se hizo ningún cambio.\n`)
+      process.stdout.write(`  ots-mcp is already configured in ${configPath}\n`)
+      process.stdout.write(`  Nothing was changed.\n`)
       return
     }
 
     const backupPath = configPath + '.bak'
     copyFileSync(configPath, backupPath)
-    process.stdout.write(`  Backup guardado en ${backupPath}\n`)
+    process.stdout.write(`  Backup saved to ${backupPath}\n`)
   }
 
   const mcpServers = (config.mcpServers ?? {}) as Record<string, unknown>
@@ -40,7 +40,7 @@ export function setupClaudeCode(): void {
   config.mcpServers = mcpServers
 
   writeFileSync(configPath, JSON.stringify(config, null, 2), 'utf8')
-  process.stdout.write(`OTSkit MCP configurado para Claude Code CLI\n`)
+  process.stdout.write(`OTSkit MCP configured for Claude Code CLI\n`)
   process.stdout.write(`  Config: ${configPath}\n`)
-  process.stdout.write(`  Reinicia Claude Code para aplicar los cambios.\n`)
+  process.stdout.write(`  Restart Claude Code to apply the changes.\n`)
 }

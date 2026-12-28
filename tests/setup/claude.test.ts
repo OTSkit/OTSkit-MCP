@@ -65,7 +65,7 @@ describe('setupClaude — Linux branch', () => {
     const { setupClaude } = await import('../../src/setup/claude.js')
     setupClaude()
 
-    expect(out.join('')).toContain('ya está configurado')
+    expect(out.join('')).toContain('is already configured')
     expect(JSON.parse(readFileSync(p, 'utf8')).mcpServers.otskit.command).toBe('existing')
   })
 
