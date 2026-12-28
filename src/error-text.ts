@@ -30,7 +30,7 @@ const TEXT: Record<Code, string> = {
   OTS_CLIENT_BLOCK_NOT_FOUND: 'The block explorer has no block at the height the proof names',
   OTS_CLIENT_EXPLORERS_DISAGREE: 'The two explorers report different blocks for the same height',
   OTS_CLIENT_STAMP_FAILED: 'The answers name too few calendars that can complete the proof later',
-  OTS_CLIENT_NO_CALENDAR_TO_ASK: 'The proof has no Bitcoin attestation and names no calendar that can be asked',
+  OTS_CLIENT_NO_CALENDAR_TO_ASK: 'The proof names no calendar that can be asked',
   OTS_CLIENT_CALENDAR_NOT_ALLOWED: 'The proof names a calendar outside the list, so it was not asked',
   OTS_CLIENT_TOO_MANY_CALENDARS: 'The proof holds more questions than one call asks',
   OTS_CLIENT_UPGRADE_FAILED: 'Nothing new came for the proof and at least one calendar failed',

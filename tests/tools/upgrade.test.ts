@@ -106,7 +106,7 @@ describe('upgrade', () => {
 
     const result = await upgradeTimestamp({ id: 'orphan' }, db, MOCK_CONFIG)
 
-    expect(result).toEqual({ error: 'cannot_complete', details: 'OTS_CLIENT_NO_CALENDAR_TO_ASK: The proof has no Bitcoin attestation and names no calendar that can be asked' })
+    expect(result).toEqual({ error: 'cannot_complete', details: 'OTS_CLIENT_NO_CALENDAR_TO_ASK: The proof names no calendar that can be asked' })
     expect(getStamp(db, 'orphan')?.status).toBe('failed')
   })
 
