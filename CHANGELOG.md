@@ -1,3 +1,11 @@
+## [0.11.2](https://github.com/OTSkit/OTSkit-MCP/compare/v0.11.1...v0.11.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **setup:** the setup commands answer in English ([06fe247](https://github.com/OTSkit/OTSkit-MCP/commit/06fe2479177988c31aeb2d79b6bb2170c69f2ee9))
+* **upgrade:** the text for a proof with no calendar to ask does not say Bitcoin is missing ([a81aae0](https://github.com/OTSkit/OTSkit-MCP/commit/a81aae072dda89ea1d85b9e582ecb43f7108ad3d))
+
 ## [0.11.1](https://github.com/OTSkit/OTSkit-MCP/compare/v0.11.0...v0.11.1) (2026-12-27)
 
 
