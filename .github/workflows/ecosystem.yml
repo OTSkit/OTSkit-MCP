@@ -1,0 +1,145 @@
+name: Ecosystem
+
+# The three packages together, as a new install gets them: every CI installs what its lockfile
+# names, so none of them sees a newer @otskit/core or @otskit/client that the ranges allow.
+# Once a week and on request it takes the published versions. Called from a pull request of
+# core or client, it takes that candidate, packed, in place of the published one. It is not
+# part of this CI and publishes nothing.
+on:
+  schedule:
+    - cron: '37 5 * * 4'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      core-artifact:
+        description: Artifact of the calling run that holds one packed @otskit/core
+        type: string
+        default: ''
+      client-artifact:
+        description: Artifact of the calling run that holds one packed @otskit/client
+        type: string
+        default: ''
+
+permissions: {}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  client:
+    name: Tests of client with this core
+    # A candidate of client is tested by its own CI.
+    if: inputs.client-artifact == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OTSkit/OTSkit-client
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+      - if: inputs.core-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.core-artifact }}
+          path: ${{ runner.temp }}/core
+      - name: Name the core to test, the candidate or the published one
+        env:
+          ARTIFACT: ${{ inputs.core-artifact }}
+        run: |
+          if [ -n "$ARTIFACT" ]; then
+            echo "CORE=$(ls "$RUNNER_TEMP"/core/*.tgz)" >> "$GITHUB_ENV"
+          else
+            echo "CORE=@otskit/core@$(npm view @otskit/core version)" >> "$GITHUB_ENV"
+          fi
+      - run: npm ci --ignore-scripts
+      - name: Install that core over the one of the lockfile
+        run: npm install --no-save --ignore-scripts "$CORE"
+      - run: npm ls @otskit/core
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  mcp:
+    name: Tests of the server with this core and this client
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OTSkit/OTSkit-MCP
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+      - if: inputs.core-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.core-artifact }}
+          path: ${{ runner.temp }}/core
+      - if: inputs.client-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.client-artifact }}
+          path: ${{ runner.temp }}/client
+      - name: Name the core and the client to test, the candidates or the published ones
+        env:
+          CORE_ARTIFACT: ${{ inputs.core-artifact }}
+          CLIENT_ARTIFACT: ${{ inputs.client-artifact }}
+        run: |
+          if [ -n "$CORE_ARTIFACT" ]; then
+            echo "CORE=$(ls "$RUNNER_TEMP"/core/*.tgz)" >> "$GITHUB_ENV"
+          else
+            echo "CORE=$(npm view @otskit/core version)" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$CLIENT_ARTIFACT" ]; then
+            echo "CLIENT=$(ls "$RUNNER_TEMP"/client/*.tgz)" >> "$GITHUB_ENV"
+          else
+            echo "CLIENT=$(npm view @otskit/client version)" >> "$GITHUB_ENV"
+          fi
+      - name: Ask for them in place of the ones of the lockfile
+        run: node scripts/ecosystem-deps.mjs "$CORE" "$CLIENT"
+      - run: pnpm install --no-frozen-lockfile
+      - name: Check that one copy of each was installed
+        run: node scripts/ecosystem-deps.mjs --installed
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build && pnpm test:e2e
+
+  installed:
+    name: The three published packages against the public servers
+    # A red run here can also say that a server of someone else changed or is down.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: OTSkit/OTSkit-MCP
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.x'
+      - name: Download the three packages from npm
+        run: npm pack --pack-destination "$RUNNER_TEMP" @otskit/core @otskit/client @otskit/mcp
+      - name: Install them in an empty folder and use them
+        run: node scripts/installed-check.mjs "$RUNNER_TEMP"/otskit-core-*.tgz "$RUNNER_TEMP"/otskit-client-*.tgz "$RUNNER_TEMP"/otskit-mcp-*.tgz
