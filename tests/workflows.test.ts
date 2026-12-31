@@ -209,7 +209,7 @@ describe('GitHub workflows', () => {
 
     it('runs the tests of client and of this server past their lockfiles', () => {
       expect(jobs.client).toMatch(/^ {8}run: npm install --no-save --ignore-scripts "\$CORE"$/m)
-      expect(jobs.client).toMatch(/^ {6}- run: npm test$/m)
+      expect(jobs.client).toMatch(/^ {6}- run: npm run build\n {6}- run: npm run typecheck\n {6}- run: npm test$/m)
       expect(jobs.mcp).toMatch(/^ {8}run: node scripts\/ecosystem-deps\.mjs "\$CORE" "\$CLIENT"$/m)
       expect(jobs.mcp).toMatch(/^ {6}- run: pnpm install --no-frozen-lockfile$/m)
       expect(jobs.mcp).toMatch(/^ {6}- run: pnpm test$/m)

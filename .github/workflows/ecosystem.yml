@@ -63,9 +63,10 @@ jobs:
       - name: Install that core over the one of the lockfile
         run: npm install --no-save --ignore-scripts "$CORE"
       - run: npm ls @otskit/core
+      # The types of its tests are checked against the build, as in its own CI.
+      - run: npm run build
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
 
   mcp:
     name: Tests of the server with this core and this client
