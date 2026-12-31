@@ -238,6 +238,18 @@ jobs:
           curl -fsSL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
           echo "${MCP_PUBLISHER_SHA256}  mcp-publisher.tar.gz" | sha256sum --check
           tar xzf mcp-publisher.tar.gz mcp-publisher
-      - run: ./mcp-publisher login github-oidc
       # It runs on every push, released or not: a publish that failed is retried by the next one.
-      - run: ./mcp-publisher publish --skip-existing
+      # The registry stores a listing in its own form and refuses the same version sent again
+      # as different content, so a version it already lists is not sent.
+      - name: Ask the registry whether it lists this version
+        id: listed
+        run: |
+          name="$(node -p "encodeURIComponent(require('./server.json').name)")"
+          version="$(node -p "require('./server.json').version")"
+          if curl -fsS -o /dev/null "https://registry.modelcontextprotocol.io/v0/servers/${name}/versions/${version}"; then
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.listed.outputs.listed != 'true'
+        run: ./mcp-publisher login github-oidc
+      - if: steps.listed.outputs.listed != 'true'
+        run: ./mcp-publisher publish --skip-existing
