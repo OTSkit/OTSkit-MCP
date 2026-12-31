@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { TOOL_DEFINITIONS } from '../src/tool-definitions.js'
 
 const toolNames = ['create_timestamp', 'upgrade_timestamp', 'verify_timestamp', 'verify_external_proof', 'list_pending', 'inspect_timestamp', 'watch']
@@ -18,11 +19,23 @@ describe('tool definitions', () => {
     expect(t.annotations?.openWorldHint).toBe(false)
   })
 
-  it('verify_timestamp is read-only, idempotent, open-world', () => {
+  // It writes the verdict in the record of the stamp and a line in the operations log.
+  it('verify_timestamp is not read-only, idempotent, open-world, and says what it records', () => {
     const t = TOOL_DEFINITIONS.find(t => t.name === 'verify_timestamp')!
-    expect(t.annotations?.readOnlyHint).toBe(true)
+    expect(t.annotations?.readOnlyHint).toBe(false)
+    expect(t.annotations?.destructiveHint).toBe(false)
     expect(t.annotations?.idempotentHint).toBe(true)
     expect(t.annotations?.openWorldHint).toBe(true)
+    expect(t.description).toContain('Records the verdict in the stamp record')
+  })
+
+  it('no tool declared read-only writes to the database', () => {
+    const readOnly = TOOL_DEFINITIONS.filter(t => t.annotations?.readOnlyHint)
+    expect(readOnly.length).toBeGreaterThan(0)
+    for (const t of readOnly) {
+      const source = readFileSync(new URL(`../src/tools/${t.name.replaceAll('_', '-')}.ts`, import.meta.url), 'utf8')
+      expect(source, t.name).not.toMatch(/insertStamp|updateStampStatus|logOperation|\.(run|exec)\(/)
+    }
   })
 
   it('verify_external_proof is read-only, idempotent, open-world', () => {
