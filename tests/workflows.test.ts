@@ -32,7 +32,7 @@ function jobsByName(text: string): Record<string, string> {
 
 describe('GitHub workflows', () => {
   it('finds the workflows', () => {
-    expect(workflows.map((w) => w.name).sort()).toEqual(['ci.yml', 'codeql.yml'])
+    expect(workflows.map((w) => w.name).sort()).toEqual(['ci.yml', 'codeql.yml', 'ecosystem.yml'])
   })
 
   describe.each(workflows)('$name', ({ text }) => {
@@ -157,7 +157,72 @@ describe('GitHub workflows', () => {
     })
 
     it('can be repeated for a version that is already listed', () => {
-      expect(job).toMatch(/^ {6}- run: \.\/mcp-publisher publish --skip-existing$/m)
+      expect(job).toMatch(/^ {8}run: \.\/mcp-publisher publish --skip-existing$/m)
+    })
+
+    // The registry stores a listing in its own form, so sending the same one again is refused
+    // as different content: the job asks first.
+    it('asks the registry for the version first, and sends nothing when it is listed', () => {
+      expect(job).toMatch(/^ {8}id: listed$/m)
+      expect(job).toMatch(/registry\.modelcontextprotocol\.io\/v0\/servers\//)
+      const guarded = job.split(/^ {6}- /m).filter((step) => step.includes('./mcp-publisher '))
+      expect(guarded).toHaveLength(2)
+      for (const step of guarded) {
+        expect(step).toMatch(/^if: steps\.listed\.outputs\.listed != 'true'$/m)
+      }
+      expect(job.indexOf('id: listed')).toBeLessThan(job.indexOf('./mcp-publisher login'))
+    })
+
+    it('lists no empty field, which the registry would drop', () => {
+      const listing = readFileSync(new URL('../server.json', import.meta.url), 'utf8')
+      expect(listing).not.toMatch(/: \[\]|: \{\}/)
+    })
+  })
+
+  describe('the check of the three packages together', () => {
+    const text = workflows.find((w) => w.name === 'ecosystem.yml')?.text ?? ''
+    const jobs = jobsByName(text)
+
+    it('runs every week, on request, and when another workflow calls it with a candidate', () => {
+      expect(text).toMatch(/^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'$/m)
+      expect(text).toMatch(/^ {2}workflow_dispatch:$/m)
+      expect(text).toMatch(/^ {2}workflow_call:\n {4}inputs:\n {6}core-artifact:[\s\S]*\n {6}client-artifact:/m)
+    })
+
+    it('only reads: no job may write, publish or take an identity', () => {
+      expect(Object.keys(jobs).sort()).toEqual(['client', 'installed', 'mcp'])
+      for (const job of Object.values(jobs)) {
+        expect(job).toMatch(/^ {4}permissions:\n {6}contents: read\n(?! {6})/m)
+      }
+      expect(text).not.toMatch(/secrets\.|id-token|semantic-release|npm publish|environment:/)
+    })
+
+    it('checks out the repositories it tests, not the one that called it', () => {
+      const checkouts = stepsOfEachJob(text)
+        .flat()
+        .filter((step) => step.includes('uses: actions/checkout@'))
+      expect(checkouts).toHaveLength(3)
+      for (const step of checkouts) {
+        expect(step).toMatch(/^ {10}repository: OTSkit\/OTSkit-(client|MCP)$/m)
+      }
+    })
+
+    it('runs the tests of client and of this server past their lockfiles', () => {
+      expect(jobs.client).toMatch(/^ {8}run: npm install --no-save --ignore-scripts "\$CORE"$/m)
+      expect(jobs.client).toMatch(/^ {6}- run: npm test$/m)
+      expect(jobs.mcp).toMatch(/^ {8}run: node scripts\/ecosystem-deps\.mjs "\$CORE" "\$CLIENT"$/m)
+      expect(jobs.mcp).toMatch(/^ {6}- run: pnpm install --no-frozen-lockfile$/m)
+      expect(jobs.mcp).toMatch(/^ {6}- run: pnpm test$/m)
+      expect(jobs.mcp).toMatch(/^ {6}- run: pnpm build && pnpm test:e2e$/m)
+    })
+
+    it('uses the public servers only on its own runs, never for a candidate', () => {
+      expect(jobs.installed).toMatch(
+        /^ {4}if: github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'$/m
+      )
+      expect(jobs.installed).toMatch(/node scripts\/installed-check\.mjs/)
+      expect(jobs.client).not.toMatch(/installed-check/)
+      expect(jobs.mcp).not.toMatch(/installed-check/)
     })
   })
 
@@ -170,9 +235,10 @@ describe('GitHub workflows', () => {
       expect(manifest.packageManager).toMatch(/^pnpm@10\.\d+\.\d+$/)
     })
 
-    it.each(workflows)('is the one of the manifest in $name, and installs what the lockfile says', ({ text }) => {
+    it.each(workflows)('is the one of the manifest in $name, and installs what the lockfile says', ({ name, text }) => {
       expect(text).not.toMatch(/uses: pnpm\/action-setup@[^\n]*\n\s+with:/)
-      expect(text).not.toMatch(/pnpm install(?! --frozen-lockfile)/)
+      // ecosystem.yml is there to install what the lockfile does not name; it has its own rules below.
+      if (name !== 'ecosystem.yml') expect(text).not.toMatch(/pnpm install(?! --frozen-lockfile)/)
     })
 
     it('runs the suite on every supported Node.js line and starts the server on the oldest', () => {
