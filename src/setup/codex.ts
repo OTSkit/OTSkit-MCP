@@ -22,18 +22,18 @@ export function setupCodex(): void {
     content = readFileSync(configPath, 'utf8')
 
     if (content.includes('[mcp_servers.ots-mcp]')) {
-      process.stdout.write(`  ots-mcp ya está configurado en ${configPath}\n`)
-      process.stdout.write(`  No se hizo ningún cambio.\n`)
+      process.stdout.write(`  ots-mcp is already configured in ${configPath}\n`)
+      process.stdout.write(`  Nothing was changed.\n`)
       return
     }
 
     const backupPath = configPath + '.bak'
     copyFileSync(configPath, backupPath)
-    process.stdout.write(`  Backup guardado en ${backupPath}\n`)
+    process.stdout.write(`  Backup saved to ${backupPath}\n`)
   }
 
   writeFileSync(configPath, content.trimEnd() + '\n' + BLOCK, 'utf8')
-  process.stdout.write(`OTSkit MCP configurado para Codex\n`)
+  process.stdout.write(`OTSkit MCP configured for Codex\n`)
   process.stdout.write(`  Config: ${configPath}\n`)
-  process.stdout.write(`  Reinicia Codex para aplicar los cambios.\n`)
+  process.stdout.write(`  Restart Codex to apply the changes.\n`)
 }

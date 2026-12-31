@@ -45,7 +45,7 @@ describe('setupCodex', () => {
     setupCodex()
     process.stdout.write = origWrite
 
-    expect(out.join('')).toContain('ya está configurado')
+    expect(out.join('')).toContain('is already configured')
     // File content must be identical to original
     expect(readFileSync(p, 'utf8')).toBe(original)
   })

@@ -1,9 +1,9 @@
 /**
- * E2E tests: arranca el servidor MCP real como subproceso y habla con él
- * por stdio usando el protocolo JSON-RPC de MCP.
+ * E2E tests: start the real MCP server as a subprocess and talk to it over stdio
+ * with the JSON-RPC protocol of MCP.
  *
- * Cubre lo que Glama hace internamente: tools/list + tools/call reales
- * con SQLite inicializado desde node-sqlite3-wasm.
+ * Covers what a registry does when it inspects the server: real tools/list and
+ * tools/call, with SQLite initialised from node-sqlite3-wasm.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { execFileSync, spawn } from 'child_process'
@@ -75,7 +75,7 @@ beforeAll(async () => {
     stdio: ['pipe', 'pipe', 'pipe'],
   })
 
-  proc.stderr!.on('data', () => { /* silenciar stderr del servidor en tests */ })
+  proc.stderr!.on('data', () => { /* the stderr of the server is not shown in tests */ })
 
   client = new McpClient(proc)
 
@@ -105,7 +105,7 @@ describe('MCP server — E2E', () => {
     expect(client.noise).toEqual([])
   })
 
-  it('tools/list devuelve las 9 herramientas esperadas', async () => {
+  it('tools/list returns the 9 expected tools', async () => {
     const res = await client.request('tools/list', {})
     const tools = ((res as any).result?.tools ?? []) as { name: string }[]
     const names = tools.map(t => t.name).sort()
@@ -122,7 +122,7 @@ describe('MCP server — E2E', () => {
     expect(names).toHaveLength(9)
   }, 10000)
 
-  it('list_pending sobre DB vacía devuelve items:[] total:0', async () => {
+  it('list_pending on an empty DB returns items:[] total:0', async () => {
     const res = await client.request('tools/call', {
       name: 'list_pending',
       arguments: { limit: 10, offset: 0 },
@@ -133,7 +133,7 @@ describe('MCP server — E2E', () => {
     expect(body.total).toBe(0)
   }, 10000)
 
-  it('inspect_timestamp con id desconocido devuelve error not_found', async () => {
+  it('inspect_timestamp with an unknown id returns the error not_found', async () => {
     const res = await client.request('tools/call', {
       name: 'inspect_timestamp',
       arguments: { id: 'no-existe-este-id' },
@@ -143,17 +143,17 @@ describe('MCP server — E2E', () => {
     expect(body.error).toBe('not_found')
   }, 10000)
 
-  it('create_timestamp rechaza hash inválido sin llamar a la red', async () => {
+  it('create_timestamp rejects an invalid hash without calling the network', async () => {
     const res = await client.request('tools/call', {
       name: 'create_timestamp',
-      arguments: { hash: 'no-es-un-hash-valido' },
+      arguments: { hash: 'not-a-valid-hash' },
     })
     const text = ((res as any).result?.content?.[0]?.text ?? '') as string
     const body = JSON.parse(text)
     expect(body.error).toBe('invalid_hash')
   }, 10000)
 
-  it('herramienta desconocida devuelve un error de protocolo y el servidor sigue atendiendo', async () => {
+  it('an unknown tool returns a protocol error and the server keeps answering', async () => {
     const res = await client.request('tools/call', {
       name: 'herramienta_que_no_existe',
       arguments: {},

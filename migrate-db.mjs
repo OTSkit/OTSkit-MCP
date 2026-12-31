@@ -1,14 +1,14 @@
 /**
- * Migración única: convierte la DB de WAL mode (better-sqlite3) a DELETE mode
- * compatible con node-sqlite3-wasm.
+ * One-off migration: converts the DB from WAL mode (better-sqlite3) to DELETE mode,
+ * which node-sqlite3-wasm can read.
  *
- * Uso: node migrate-db.mjs
+ * Usage: node migrate-db.mjs
  *
- * Lo que hace:
- * 1. Usa Python para hacer checkpoint del WAL y exportar los datos
- * 2. Crea una nueva DB limpia con node-sqlite3-wasm
- * 3. Importa todos los datos
- * 4. Hace backup de la DB original y reemplaza con la nueva
+ * What it does:
+ * 1. Uses Python to checkpoint the WAL and export the data
+ * 2. Creates a clean new DB with node-sqlite3-wasm
+ * 3. Imports all the data
+ * 4. Leaves the new DB next to the original one, to be swapped in by hand
  */
 import { execSync } from 'child_process'
 import { createRequire } from 'module'
@@ -24,12 +24,12 @@ const backupPath = dbPath + '.bak-before-migration'
 const tmpDump = path.join(os.tmpdir(), 'ots-mcp-dump.json')
 
 if (!existsSync(dbPath)) {
-  console.log('No hay base de datos en', dbPath, '— nada que migrar.')
+  console.log('No database at', dbPath, '— nothing to migrate.')
   process.exit(0)
 }
 
-// ─── Paso 1: volcar datos con Python ─────────────────────────────────────────
-console.log('Paso 1: exportando datos con Python...')
+// ─── Step 1: dump the data with Python ─────────────────────────────────────────
+console.log('Step 1: exporting the data with Python...')
 
 const pythonScript = `import sqlite3, json, sys
 conn = sqlite3.connect(sys.argv[1])
@@ -40,7 +40,7 @@ ops = [dict(r) for r in conn.execute("SELECT * FROM operations_log")]
 with open(sys.argv[2], 'w') as f:
     json.dump({"stamps": stamps, "operations_log": ops}, f)
 conn.close()
-print(f"Exportados {len(stamps)} stamps, {len(ops)} operations_log")
+print(f"Exported {len(stamps)} stamps, {len(ops)} operations_log")
 `
 
 const pyScriptPath = path.join(os.tmpdir(), 'ots-mcp-export.py')
@@ -50,17 +50,17 @@ try {
   const py = process.platform === 'win32' ? 'py' : 'python3'
   execSync(`${py} "${pyScriptPath}" "${dbPath}" "${tmpDump}"`, { stdio: 'inherit' })
 } catch (e) {
-  console.error('Error en el export Python:', e.message)
+  console.error('The Python export failed:', e.message)
   process.exit(1)
 }
 
 const { stamps, operations_log } = JSON.parse(
   (await import('fs')).default.readFileSync(tmpDump, 'utf8')
 )
-console.log(`  → ${stamps.length} stamps, ${operations_log.length} operaciones`)
+console.log(`  → ${stamps.length} stamps, ${operations_log.length} operations`)
 
-// ─── Paso 2: crear nueva DB con node-sqlite3-wasm (fichero separado) ─────────
-console.log('Paso 2: creando nueva DB con node-sqlite3-wasm...')
+// ─── Step 2: create the new DB with node-sqlite3-wasm (a separate file) ─────────
+console.log('Step 2: creating the new DB with node-sqlite3-wasm...')
 const newDbPath = dbPath.replace('.sqlite', '.sqlite-new')
 if (existsSync(newDbPath)) rmSync(newDbPath, { force: true })
 const db = new Database(newDbPath)
@@ -103,8 +103,8 @@ db.exec(`
   PRAGMA user_version = 1;
 `)
 
-// ─── Paso 4: importar datos ───────────────────────────────────────────────────
-console.log('Paso 4: importando datos...')
+// ─── Step 4: import the data ───────────────────────────────────────────────────
+console.log('Step 4: importing the data...')
 
 db.exec('BEGIN')
 for (const s of stamps) {
@@ -127,19 +127,19 @@ for (const o of operations_log) {
 }
 db.exec('COMMIT')
 
-// ─── Verificación ─────────────────────────────────────────────────────────────
+// ─── Check ─────────────────────────────────────────────────────────────
 const total = db.get('SELECT COUNT(*) as n FROM stamps')
 const byStatus = db.all('SELECT status, COUNT(*) as n FROM stamps GROUP BY status')
 db.close()
 
-console.log('\n=== Migración completada ===')
-console.log('Stamps migrados:', total.n)
+console.log('\n=== Migration complete ===')
+console.log('Stamps migrated:', total.n)
 for (const row of byStatus) console.log(' ', row.status, '→', row.n)
-console.log('\nNueva DB lista en:', newDbPath)
-console.log('\nPASO FINAL (manual):')
-console.log('  1. Para el servidor MCP (cierra Claude si lo tienes abierto)')
-console.log('  2. Ejecuta:')
+console.log('\nNew DB ready at:', newDbPath)
+console.log('\nLAST STEP (by hand):')
+console.log('  1. Stop the MCP server (close Claude if it is open)')
+console.log('  2. Run:')
 console.log(`     ren "${dbPath}" "${path.basename(backupPath)}"`)
 console.log(`     ren "${newDbPath}" "${path.basename(dbPath)}"`)
-console.log('  3. Reinicia el servidor')
+console.log('  3. Start the server again')
 rmSync(tmpDump, { force: true })

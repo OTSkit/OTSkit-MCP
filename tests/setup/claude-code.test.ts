@@ -43,7 +43,7 @@ describe('setupClaudeCode', () => {
     setupClaudeCode()
     process.stdout.write = origWrite
 
-    expect(out.join('')).toContain('ya está configurado')
+    expect(out.join('')).toContain('is already configured')
     expect(JSON.parse(readFileSync(p, 'utf8')).mcpServers.otskit.command).toBe('existing')
   })
 
