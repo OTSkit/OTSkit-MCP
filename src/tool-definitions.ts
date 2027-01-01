@@ -31,14 +31,14 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'verify_timestamp',
-    description: 'Verifies a timestamp proof against the Bitcoin blockchain: the block is read from blockstream.info and its hash must be the one mempool.space reports for that height. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
+    description: 'Verifies a timestamp proof against the Bitcoin blockchain: the block is read from blockstream.info and its hash must be the one mempool.space reports for that height. Returns confirmed, pending, invalid, or indeterminate — no verdict; code says why, and so whether asking again can help. When pending, calendars lists the known calendars the proof names and other_calendars counts the rest, whose addresses are not repeated because whoever made the proof wrote them. Records the verdict in the stamp record and in the operations log of this server; it changes no file of the user. Proves that a specific hash existed before a given Bitcoin block height. Does NOT affirm document authorship, content truth, or legal validity — it only provides a cryptographic proof of existence at a point in time.',
     inputSchema: {
       type: 'object' as const,
       properties: { id: { type: 'string', description: 'UUID from the stamp record' } },
       required: ['id'],
     },
     annotations: {
-      readOnlyHint: true,
+      readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: true,
       openWorldHint: true,
