@@ -1,3 +1,10 @@
+## [0.11.3](https://github.com/OTSkit/OTSkit-MCP/compare/v0.11.2...v0.11.3) (2027-01-01)
+
+
+### Bug Fixes
+
+* **tools:** verify_timestamp no longer declares itself read-only ([ff3e2e1](https://github.com/OTSkit/OTSkit-MCP/commit/ff3e2e1643186561131a59997468b381b4c8373e))
+
 ## [0.11.2](https://github.com/OTSkit/OTSkit-MCP/compare/v0.11.1...v0.11.2) (2026-12-31)
 
 
